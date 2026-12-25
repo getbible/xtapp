@@ -43,7 +43,7 @@ function Loading.draw(ctx,g,m,s,label)
         leaf(g,x,y,side,s.frame)
     end
     local baseline = y+side
-    label(g,m.normal,m.x,baseline,m.w,s.title,true,"center")
+    label(g,m.title,m.x,baseline,m.w,s.title,true,"center")
     label(g,m.small,m.x,baseline+m.normal.line_height+6,m.w,s.text,false,"center")
 end
 

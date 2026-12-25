@@ -2,20 +2,18 @@
 -- Pages hold positions, never copies of whole chapters or fonts in ctx.state.
 local View = {}
 local T = require("domain.i18n").t
+local Fonts = require("domain.fonts")
 local Grid = require("grid")
 local Header = require("header")
 local max, min = math.max, math.min
 local function clamp(n, last) return max(1, min(n or 1, last)) end
 
-local function font(ctx, size, large)
-    local f = ctx.fonts:size(large and (size * 5 + 2) // 4 or size)
-    if f and f.px then return f end
-    return size >= 28 and ctx.fonts.large or ctx.fonts.medium
+local function font(ctx, size, tr)
+    return Fonts.get(ctx, Fonts.pixels(ctx, size), tr)
 end
 
 function View.prepare(ctx, size)
-    local large = min(ctx.screen.width, ctx.screen.height) >= 700
-    for _, px in ipairs({18, 24, size or 24}) do font(ctx, px, large) end
+    for _, px in ipairs({18, 24, size or 24}) do font(ctx, px) end
 end
 
 -- The firmware rejects an entire string containing RTL glyphs. Preserve the
@@ -60,8 +58,10 @@ local function metrics(ctx, g, s)
     local large = min(w, h) >= 700
     local pad = large and 26 or 16
     local x, y = (edge.left or 0) + pad, (edge.top or 0) + 9
-    local small, normal = font(ctx, 18, large), font(ctx, 24, large)
-    local body = font(ctx, s.size or 24, large)
+    -- Browsing another edition must leave Back and other controls in
+    -- the current language until the new chapter has actually opened.
+    local small, normal = font(ctx, 18), font(ctx, 24)
+    local body = font(ctx, s.size or 24, s.bodyTr)
     local reading = s.kind == "reader"
     local head = small.line_height + (reading and 10 or normal.line_height + 8)
     local single = s.intro ~= nil and s.subtitle == nil
@@ -79,6 +79,9 @@ local function metrics(ctx, g, s)
         x = x, y = y, w = w - 2 * pad, pad = pad, top = top,
         bottom = bottom - (s.action and foot + 8 or 0), header = head, footer = footer, footHeight = foot,
         small = small, normal = normal, body = body, single = single,
+        title = s.titleTr and font(ctx,24,s.titleTr) or normal,
+        titleSmall = s.titleTr and font(ctx,18,s.titleTr) or small,
+        bodySmall = s.bodyTr and font(ctx,18,s.bodyTr) or small,
         lineGap = max(4, body.line_height // 5),
         button = button, buttonText = buttonText, buttonHeight = small.line_height + 6,
     }
@@ -115,10 +118,11 @@ local function arrow(g, x, y, dir)
     g:polyline({x - 6 * dir, y - 10, x + 4 * dir, y, x - 6 * dir, y + 10}, {line_width = 3})
 end
 
-local function footer(g, m, caption, progress, total, prev, nextPage)
+local function footer(g, m, caption, progress, total, prev, nextPage, captionFont)
     local x, y = m.x, m.footer
+    captionFont = captionFont or m.small
     -- Preserve the central reading position and both arrows in every locale.
-    local side = max(32, min(m.w // 3, (m.w - m.small:measure(caption)) // 2 - 6))
+    local side = max(32, min(m.w // 3, (m.w - captionFont:measure(caption)) // 2 - 6))
     local previous, following = T("Previous"), T("Next")
     local showWords = max(m.small:measure(previous), m.small:measure(following)) <= side - 28
     local cy = y + m.footHeight // 2 + 1
@@ -135,7 +139,7 @@ local function footer(g, m, caption, progress, total, prev, nextPage)
                 following, false, "right")
         end
     end
-    label(g, m.small, x + side, cy - m.small.line_height // 2, m.w - 2 * side, caption, false, "center")
+    label(g, captionFont, x + side, cy - captionFont.line_height // 2, m.w - 2 * side, caption, false, "center")
 end
 
 local function menuCapacity(m, lines)
@@ -152,7 +156,7 @@ function View.menuCapacity(ctx, lines)
     return count
 end
 
-local function menu(g, m, s)
+local function menu(ctx, g, m, s)
     local n = #s.items
     s.index = clamp(s.index, n)
     local tx = m.x + m.pad
@@ -183,7 +187,9 @@ local function menu(g, m, s)
         local detail = item.detail and item.detail ~= ""
         local compact = s.intro and m.normal:measure(item.label) > tw
         local wrapped = compact and m.small:measure(item.label) > tw
-        local face = compact and m.small or m.normal
+        -- Titles in the catalogue can use a different script from the
+        -- reader. Bind each visible title to its own edition's font.
+        local face = item.tr and font(ctx,24,item.tr) or compact and m.small or m.normal
         local titleHeight = wrapped and m.linkHeight or face.line_height
         local textY = y + (row - titleHeight - ((detail or s.detailLines) and gap or 0)) // 2
         if active then
@@ -206,7 +212,8 @@ local function menu(g, m, s)
             local _, err = g:text_box(tx,top,tw,gap-2,text,opts)
             if err == "invalid_argument" then g:text_box(tx,top,tw,gap-2,supported(text),opts) end
         elseif detail then
-            label(g, m.small, tx, textY + titleHeight + 2, tw, item.detail, false, "left", active)
+            local detailFace = item.detailTr and font(ctx,18,item.detailTr) or m.small
+            label(g, detailFace, tx, textY + titleHeight + 2, tw, item.detail, false, "left", active)
         end
     end
     if n == 0 then label(g, m.normal, m.x, m.top, m.w, T("No results")) end
@@ -513,7 +520,7 @@ function View.draw(ctx, g, s)
     Header.draw(ctx, g, m, s, label)
     if s.field then editor(g,m,s)
     elseif s.groups then require("search_view").draw(g, m, s, label)
-    elseif s.kind == "menu" then menu(g, m, s)
+    elseif s.kind == "menu" then menu(ctx, g, m, s)
     elseif s.kind == "grid" then Grid.draw(g, m, s, label, footer)
     elseif s.kind == "link" then link(ctx, g, m, s)
     else document(g, m, s) end

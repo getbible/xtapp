@@ -18,9 +18,9 @@ local function cell(g, m, item, x, y, selected, label)
         h = h - 6
     end
     local name, width = item.label, w - 10
-    local face = m.normal
+    local face = m.body
     if (face:measure(name) or w) > width then
-        face = m.small
+        face = m.bodySmall
         if (face:measure(name) or w) > width and h >= 2 * face.line_height + 4 then
             local opts = {font=face, line_gap=0, wrap="word", align="center", color=selected and 0 or 15}
             local _, used, bytes = face:layout(name, width, h-4, opts)
@@ -68,9 +68,9 @@ function Grid.draw(g, m, s, label, footer)
         caption = item.label
         if item.saved then caption = caption .. "  •  " .. T("Saved locally") end
         if pages > 1 then caption = caption .. "  •  " .. (page+1) .. " / " .. pages end
-        if not m.small:measure(caption) then caption = (page+1) .. " / " .. pages end
+        if not m.bodySmall:measure(caption) then caption = (page+1) .. " / " .. pages end
     end
-    footer(g, m, caption, m.last, n, page > 0, page+1 < pages)
+    footer(g, m, caption, m.last, n, page > 0, page+1 < pages, m.bodySmall)
 end
 
 function Grid.input(ctx, ev, s)
