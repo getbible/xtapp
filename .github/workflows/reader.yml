@@ -1,0 +1,45 @@
+name: Test and package getBible
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch Lua 5.5.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: lua/lua
+          ref: a5522f06d2679b8f18534fd6a9968f7eb539dc31
+          path: .tools/lua
+          persist-credentials: false
+      - name: Build Lua with XTApp numeric widths
+        working-directory: .tools/lua
+        run: |
+          sources=()
+          for file in *.c; do
+            case "$file" in ltests.c|onelua.c|luac.c) continue ;; esac
+            sources+=("$file")
+          done
+          gcc -DLUA_32BITS -O2 -o "$RUNNER_TEMP/lua" "${sources[@]}" -lm
+          "$RUNNER_TEMP/lua" -e 'assert(math.maxinteger == 2147483647 and 16777216.0 + 1 == 16777216.0)'
+      - name: Validate, test and prepare Studio source
+        run: LUA="$RUNNER_TEMP/lua" bash scripts/check.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: getbible-studio-source
+          path: |
+            dist/getbible-*-studio.zip
+            dist/getbible-*-studio.zip.sha256
+          if-no-files-found: error
+          compression-level: 0

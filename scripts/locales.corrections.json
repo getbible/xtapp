@@ -1,0 +1,274 @@
+{
+  "af": {
+    "Loading": "Laai tans",
+    "Open today’s Scripture": "Vandag se Skrifgedeelte",
+    "Find a book": "Soek ’n boek",
+    "Translation details": "Besonderhede van die vertaling",
+    "Study": "Bybelstudie",
+    "Saved locally": "Plaaslik gestoor",
+    "Available offline": "Vanlyn beskikbaar",
+    "Verse layout": "Versuitleg",
+    "One verse per line": "Een vers per reël",
+    "Preview": "Voorskou",
+    "Nothing saved yet": "Nog niks gestoor nie",
+    "Today’s Scripture could not be loaded.": "Vandag se Skrifgedeelte kon nie gelaai word nie."
+  },
+  "ar": {
+    "Open today’s Scripture": "قراءة اليوم",
+    "Chapters": "الأصحاحات",
+    "Verse layout": "تنسيق الآيات",
+    "One verse per line": "آية واحدة في كل سطر",
+    "Commentary": "تفسير"
+  },
+  "cs": {
+    "Page": "Strana",
+    "About": "O aplikaci",
+    "One verse per line": "Jeden verš na řádek"
+  },
+  "da": {
+    "Open today’s Scripture": "Dagens bibeltekst",
+    "Download": "Hent"
+  },
+  "de": {
+    "Previous": "Zurück",
+    "Next": "Weiter",
+    "Open today’s Scripture": "Bibeltext des Tages",
+    "Study": "Bibelstudium",
+    "Note": "Notiz",
+    "Notes": "Notizen",
+    "Try again": "Erneut versuchen",
+    "Today’s Scripture could not be loaded.": "Der Bibeltext des Tages konnte nicht geladen werden."
+  },
+  "el": {
+    "Open today’s Scripture": "Το σημερινό ανάγνωσμα",
+    "Verse {verse}": "Εδάφιο {verse}",
+    "Verse layout": "Διάταξη εδαφίων",
+    "One verse per line": "Ένα εδάφιο ανά γραμμή"
+  },
+  "es": {
+    "Open today’s Scripture": "Lectura de hoy",
+    "Verse {verse}": "Versículo {verse}",
+    "Verse layout": "Formato de los versículos",
+    "One verse per line": "Un versículo por línea"
+  },
+  "et": {
+    "Verse layout": "Salmide paigutus",
+    "Online search": "Veebiotsing",
+    "About": "Rakendusest"
+  },
+  "fi": {
+    "Chapters": "Luvut",
+    "Verse {verse}": "Jae {verse}",
+    "Commentary": "Raamatunselitys",
+    "One verse per line": "Yksi jae rivillä"
+  },
+  "fil": {
+    "One verse per line": "Isang talata bawat linya",
+    "Available offline": "Magagamit offline",
+    "Preview": "Paunang tingin"
+  },
+  "fr": {
+    "Open today’s Scripture": "Lecture du jour",
+    "Study": "Étude",
+    "Try again": "Réessayer"
+  },
+  "he": {
+    "Verse {verse}": "פסוק {verse}",
+    "Verse layout": "פריסת הפסוקים",
+    "Today’s Scripture could not be loaded.": "לא ניתן לטעון את הקריאה היומית."
+  },
+  "hr": {
+    "Verse {verse}": "Redak {verse}",
+    "Verse layout": "Raspored redaka",
+    "One verse per line": "Svaki redak zasebno",
+    "About": "O aplikaciji"
+  },
+  "hu": {
+    "Cancel": "Mégse",
+    "Verse {verse}": "{verse}. igevers",
+    "Verse layout": "Igeversek elrendezése",
+    "One verse per line": "Soronként egy igevers",
+    "About": "Névjegy"
+  },
+  "hy": {
+    "Page": "Էջ",
+    "Edit note": "Խմբագրել նշումը",
+    "Delete note": "Ջնջել նշումը",
+    "Add note": "Ավելացնել նշում",
+    "Available offline": "Հասանելի է անցանց",
+    "Nothing saved yet": "Դեռ ոչինչ պահպանված չէ",
+    "The passage could not be loaded.": "Հատվածը չհաջողվեց բեռնել։",
+    "This book has no chapters.": "Այս գիրքը գլուխներ չունի։",
+    "Today’s Scripture could not be loaded.": "Այսօրվա ընթերցվածը չհաջողվեց բեռնել։",
+    "Verse {verse}": "Համար {verse}"
+  },
+  "id": {
+    "Chapters": "Pasal",
+    "Commentary": "Tafsiran",
+    "Open today’s Scripture": "Bacaan Alkitab hari ini"
+  },
+  "it": {
+    "Cancel": "Annulla",
+    "Verse {verse}": "Versetto {verse}",
+    "Verse layout": "Disposizione dei versetti",
+    "One verse per line": "Un versetto per riga"
+  },
+  "ja": {
+    "Previous": "前へ",
+    "Next": "次へ",
+    "Loading": "読み込み中",
+    "Open today’s Scripture": "今日の聖句を開く",
+    "Find a book": "書巻を探す",
+    "Chapters": "章",
+    "Verse {verse}": "第{verse}節",
+    "Study": "聖書研究",
+    "Note": "メモ",
+    "Notes": "メモ",
+    "Add note": "メモを追加",
+    "Edit note": "メモを編集",
+    "Delete note": "メモを削除",
+    "About": "このアプリについて",
+    "Try again": "再試行",
+    "The passage could not be loaded.": "聖書の箇所を読み込めませんでした。",
+    "Today’s Scripture could not be loaded.": "今日の聖句を読み込めませんでした。"
+  },
+  "ko": {
+    "Open today’s Scripture": "오늘의 말씀 열기",
+    "Chapters": "장",
+    "Verse {verse}": "{verse}절",
+    "Note": "메모",
+    "Notes": "메모",
+    "Delete note": "메모 삭제",
+    "Commentary": "주석",
+    "Verse layout": "절 배치"
+  },
+  "lt": {
+    "Verse layout": "Eilučių išdėstymas",
+    "One verse per line": "Kiekviena eilutė atskirai"
+  },
+  "lv": {
+    "Verse layout": "Pantu izkārtojums"
+  },
+  "mg": {
+    "Cancel": "Aoka ihany",
+    "Commentary": "Fanazavana",
+    "Nothing saved yet": "Mbola tsy misy voatahiry"
+  },
+  "mi": {
+    "Verse {verse}": "Whiti {verse}",
+    "Dictionary": "Papakupu",
+    "Commentary": "Whakamārama"
+  },
+  "ml": {
+    "About": "ആപ്പിനെക്കുറിച്ച്",
+    "Cancel": "റദ്ദാക്കുക",
+    "Edit note": "കുറിപ്പ് തിരുത്തുക",
+    "Verse {verse}": "വാക്യം {verse}",
+    "Download": "ഡൗൺലോഡ് ചെയ്യുക",
+    "Remove download": "ഡൗൺലോഡ് നീക്കുക",
+    "The passage could not be loaded.": "വേദഭാഗം ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല."
+  },
+  "my": {
+    "Chapters": "အခန်းများ",
+    "Open today’s Scripture": "ယနေ့ကျမ်းချက်ကို ဖွင့်ရန်"
+  },
+  "nb": {
+    "Previous": "Forrige",
+    "Chapters": "Kapitler",
+    "Open today’s Scripture": "Dagens bibeltekst"
+  },
+  "nl": {
+    "Open today’s Scripture": "Bijbeltekst van vandaag",
+    "Download": "Downloaden"
+  },
+  "pl": {
+    "Open today’s Scripture": "Czytanie na dziś",
+    "Verse {verse}": "Werset {verse}",
+    "Verse layout": "Układ wersetów",
+    "One verse per line": "Jeden werset w wierszu"
+  },
+  "prs": {
+    "Previous": "قبلی",
+    "Open today’s Scripture": "خواندن کلام امروز",
+    "Commentary": "تفسیر"
+  },
+  "pt": {
+    "Open today’s Scripture": "Leitura de hoje",
+    "Verse {verse}": "Versículo {verse}"
+  },
+  "ro": {
+    "Verse {verse}": "Versetul {verse}",
+    "Verse layout": "Așezarea versetelor",
+    "One verse per line": "Un verset pe rând"
+  },
+  "ru": {
+    "Verse {verse}": "Стих {verse}",
+    "Note": "Заметка",
+    "Notes": "Заметки",
+    "One verse per line": "Каждый стих с новой строки",
+    "Online search": "Поиск в сети",
+    "Preview": "Предпросмотр",
+    "About": "О приложении",
+    "Try again": "Повторить"
+  },
+  "sr-Cyrl": {
+    "Cancel": "Откажи",
+    "Note": "Белешка",
+    "Edit note": "Измени белешку",
+    "Add note": "Додај белешку",
+    "Available offline": "Доступно ван мреже",
+    "Page": "Страница",
+    "About": "О апликацији",
+    "The passage could not be loaded.": "Није могуће учитати одломак."
+  },
+  "sw": {
+    "Study": "Kujifunza Biblia",
+    "Note": "Dokezo",
+    "Notes": "Madokezo",
+    "Edit note": "Hariri dokezo",
+    "Delete note": "Futa dokezo",
+    "Add note": "Ongeza dokezo",
+    "Verse layout": "Mpangilio wa mistari",
+    "One verse per line": "Kila mstari kivyake",
+    "Remove download": "Ondoa kilichopakuliwa"
+  },
+  "th": {
+    "Chapters": "บท",
+    "Commentary": "คำอธิบายพระคัมภีร์"
+  },
+  "uk": {
+    "One verse per line": "Кожен вірш з нового рядка",
+    "About": "Про застосунок"
+  },
+  "vi": {
+    "Commentary": "Chú giải",
+    "Verse layout": "Bố cục câu Kinh Thánh",
+    "About": "Giới thiệu"
+  },
+  "zh-Hans": {
+    "Previous": "上一页",
+    "Next": "下一页",
+    "Open today’s Scripture": "打开今日经文",
+    "Find a book": "查找书卷",
+    "Chapters": "章",
+    "Verse {verse}": "第{verse}节",
+    "Translation details": "译本详情",
+    "Delete note": "删除笔记",
+    "Commentary": "注释",
+    "Download translation": "下载译本",
+    "One verse per line": "每行一节"
+  },
+  "zh-Hant": {
+    "Previous": "上一頁",
+    "Next": "下一頁",
+    "Open today’s Scripture": "開啟今日經文",
+    "Find a book": "尋找書卷",
+    "Chapters": "章",
+    "Verse {verse}": "第{verse}節",
+    "Translation details": "譯本詳情",
+    "Delete note": "刪除筆記",
+    "Commentary": "註釋",
+    "Download translation": "下載譯本",
+    "One verse per line": "每行一節"
+  }
+}
