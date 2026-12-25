@@ -3,6 +3,7 @@
 local View = {}
 local T = require("domain.i18n").t
 local Grid = require("grid")
+local Header = require("header")
 local max, min = math.max, math.min
 local function clamp(n, last) return max(1, min(n or 1, last)) end
 
@@ -108,63 +109,6 @@ local function editor(g,m,s)
     local top = y+(h-m.small.line_height)//2
     label(g,m.small,x+6,top,w-12,s.action.label,false,"center")
     label(g,m.small,m.x,top,m.w-w-8,(s.bytes or 0).." / 256 B")
-end
-
-local function backButton(ctx, g, m)
-    local right = m.x + m.w - m.button
-    if ctx.input.pointer then
-        local by = m.y + (m.header - m.buttonHeight) // 2
-        g:rect(right, by, m.button, m.buttonHeight, {radius = 5})
-        label(g, m.small, right, by + 3, m.button, m.buttonText, false, "center")
-    end
-end
-
-local function header(ctx, g, m, s)
-    local right = m.x + m.w - m.button
-    if s.kind == "reader" then
-        local caption = (s.title or "") .. "  •  " .. (s.subtitle or "")
-        label(g, m.small, m.x, m.y + 2, m.w - 3 * m.button, caption, true)
-        if ctx.input.pointer then
-            -- Draw the controls with device primitives, independent of glyph coverage.
-            local mid, radius = m.y + m.small.line_height // 2 + 2, m.button // 4
-            local x = right + m.button // 2
-            for i = -1, 1 do g:rect(x - radius, mid + i * 8 - 1, 2 * radius, 3, fill) end
-            x = x - m.button
-            for i = -1, 1, 2 do
-                local y, cx = mid + i * 6, x - i * 5
-                g:rect(x - radius, y - 1, 2 * radius, 2, fill)
-                g:rect(cx - 5, y - 5, 10, 10, {fill=true, radius=5})
-                g:rect(cx - 2, y - 2, 4, 4, {fill=true, radius=2, color=0})
-            end
-            local cx, cy, r = x - m.button - 3, mid - 3, m.button // 6 + 1
-            g:rect(cx - r, cy - r, 2 * r, 2 * r, {radius=r, line_width=3})
-            local join = r * 2 // 3
-            g:line(cx + join, cy + join, cx + r + 5, cy + r + 5, {line_width=3})
-        end
-        g:rect(m.x, m.y + m.header, m.w, 1, fill)
-        return
-    end
-    backButton(ctx,g,m)
-    local h = m.header - 6
-    local left = m.x
-    if (s.title == "getBible" or s.title == "GetBible") and ctx.package and ctx.package.image then
-        local logo = ctx.package:image("getbible")
-        if logo then
-            g:image(logo, left - m.pad // 2, m.y, {w = h, h = h})
-            left = left + h
-        end
-    end
-    local area = right - left - m.pad
-    local title = s.title or "getBible"
-    local face = m.normal
-    if (face:measure(title) or area) > area then face = m.small end
-    local titleHeight = m.single and (m.header - 6) or m.normal.line_height
-    label(g, face, left, m.y + (titleHeight - face.line_height) // 2, area, title, true)
-    if not m.single then
-        label(g, m.small, left, m.y + m.normal.line_height + 2, area,
-            (s.subtitle and s.subtitle ~= "") and s.subtitle or "getBible")
-    end
-    g:rect(m.x, m.y + m.header, m.w, 1, fill)
 end
 
 local function arrow(g, x, y, dir)
@@ -576,10 +520,10 @@ function View.draw(ctx, g, s)
     s._layout = m
     g:clear(0)
     if s.kind == "loading" then
-        backButton(ctx,g,m)
+        Header.backButton(ctx,g,m,label)
         return require("loading").draw(ctx,g,m,s,label)
     end
-    header(ctx, g, m, s)
+    Header.draw(ctx, g, m, s, label)
     if s.field then editor(g,m,s)
     elseif s.groups then require("search_view").draw(g, m, s, label)
     elseif s.kind == "menu" then menu(g, m, s)
