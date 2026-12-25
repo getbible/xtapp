@@ -1,11 +1,13 @@
--- One set of filters for the card and the v2 service. The query, selected
--- books and result pages live only while the search screen is open.
+-- The controls always use the same criteria, whether the service answers
+-- or the selected Bible is searched on the card.
 local N = require("navigation")
 local Jobs = require("domain.jobs")
 local Bible = require("domain.bible")
 local T = require("domain.i18n").t
-local connected = require("domain.connection")
+local Session = require("domain.search_session")
+local View = require("view")
 local Search = {}
+local PREVIEW_LINES = 2
 
 local scopes = {{"bible","Whole Bible"}, {"old_testament","Old Testament"},
     {"new_testament","New Testament"}, {"deuterocanon","Deuterocanon"}}
@@ -93,7 +95,13 @@ local function selectBooks(ctx, reader, options, apply)
     end)
 end
 
-local function advanced(ctx, o, tr)
+local function advanced(ctx, session)
+    local o, tr = session.options, session.tr
+    local function set(key,value)
+        session:invalidate()
+        o[key] = value
+        session:save()
+    end
     local page = N.menu(T("More filters"),tr:upper(),{})
     local function refresh()
         local items = {}
@@ -101,11 +109,11 @@ local function advanced(ctx, o, tr)
             items[#items+1] = {label=label,detail=detail,run=action}
         end
         add(T("Case"),T(o.case_sensitive and "Match letter case" or "Ignore letter case"),function()
-            o.case_sensitive = not o.case_sensitive
+            set("case_sensitive",not o.case_sensitive)
             refresh()
         end)
         add(T("Accents"),T(o.diacritics == "exact" and "Match accents" or "Ignore accents"),function()
-            o.diacritics = o.diacritics == "exact" and "fold" or "exact"
+            set("diacritics",o.diacritics == "exact" and "fold" or "exact")
             refresh()
         end)
         local excluded = table.concat(o.exclude or {}," ")
@@ -118,7 +126,7 @@ local function advanced(ctx, o, tr)
                     end
                     terms[#terms+1] = term
                 end
-                o.exclude = terms
+                set("exclude",terms)
                 refresh()
             end,true)
         end)
@@ -129,21 +137,22 @@ local function advanced(ctx, o, tr)
                     if input ~= "" and (not input:match("^%d+$") or n > 100) then
                         return N.text(T("Words apart"),T("All words"),"0–100")
                     end
-                    o.proximity = n
+                    set("proximity",n)
                     refresh()
                 end,true)
             end)
         end
         add(T("Result order"),caption(order,o.sort),function()
-            choice(T("Result order"),tr:upper(),order,o.sort,function(value) o.sort = value end)
+            choice(T("Result order"),tr:upper(),order,o.sort,function(value) set("sort",value) end)
         end)
-        add(T("Results") .. " / " .. T("Page"),tostring(o.limit),function()
-            N.ask(T("Results"),tostring(o.limit),3,function(input)
+        local limit = tostring(o.limit or View.menuCapacity(ctx,PREVIEW_LINES))
+        add(T("Results") .. " / " .. T("Page"),limit,function()
+            N.ask(T("Results"),limit,3,function(input)
                 local n = tonumber(input)
                 if not input:match("^%d+$") or n < 1 or n > 100 then
                     return N.text(T("Results"),T("Page"),"1–100")
                 end
-                o.limit = n
+                set("limit",n)
                 refresh()
             end)
         end)
@@ -154,79 +163,123 @@ local function advanced(ctx, o, tr)
     refresh()
 end
 
-local function results(ctx, tr, query, online, options, starter, open)
-    local function load(offset, after)
-        N.wait(T("Search"),function(done,progress)
-            if online then return Jobs.online(ctx,tr,query,offset,done,options) end
-            Jobs.search(ctx,tr,query,starter,function(rows,err)
-                if not rows then return done(nil,err) end
-                done({rows=rows,more=rows.more,offset=offset})
-            end,progress,options,after)
-        end,function(page)
-            if offset > 0 then N.back() end
-            local items, rows = {}, page.rows
-            if #rows == 0 then return N.text(T("Search"),query,T("No verses match these filters.")) end
-            for _, row in ipairs(rows) do
-                items[#items+1] = {label=row.name .. " " .. row.ch .. ":" .. row.v,detail=row.text,
-                    run=function() open(tr,row.book,row.name,row.ch,row.v,nil,nil,not online) end}
+-- Reuse one result menu across API pages. A single Back always returns to
+-- the editable query and filters, even after many page turns.
+local function results(ctx, session, starter, open)
+    local tr, screen = session.tr
+    local load
+    local function render(page)
+        local rows, items = page.rows, {}
+        local info = page.localOnly and T("Offline") or T("Results")
+        if page.total then info = info .. "  " .. page.total end
+        local subtitle = tr:upper() .. "  •  " .. info
+        for i,row in ipairs(rows) do
+            local function visit()
+                session:select(i)
+                open(tr,row.book,row.name,row.ch,row.v,nil,nil,page.localOnly)
             end
-            local first, last = page.offset + 1, page.offset + #rows
-            if page.more then
-                options.sha = page.sha
-                items[#items+1] = {label=T("Load more results"),run=function() load(last,rows[#rows]) end}
-            end
-            local info = T("Results") .. "  " .. #rows
-            if page.more or first > 1 then
-                info = first .. "–" .. last .. (page.total and " / " .. page.total or "")
-            end
-            N.menu(query, tr:upper() .. "  •  " .. info, items)
-        end,Jobs.cancel)
+            items[i] = {label=row.name .. " " .. row.ch .. ":" .. row.v,detail=row.text,run=visit}
+        end
+        if not screen then screen = N.menu(session.query,subtitle,items,page.index) end
+        screen.subtitle, screen.items, screen.index = subtitle, items, page.index
+        screen.detailLines = PREVIEW_LINES
+        screen.resultOffset, screen.resultTotal = page.offset, page.total
+        screen._layout = nil
+        screen.previous = page.offset > 0 and function() load(-1) end or nil
+        screen.following = page.more and function() load(1) end or nil
+        screen.cancel = function()
+            session.reopen = false
+            session:save()
+        end
+        if #rows == 0 then
+            screen.kind,screen.text,screen.size = "text",T("No verses match these filters."),ctx.state.size
+        end
+        ctx:invalidate()
+    end
+    load = function(direction)
+        N.reading(session.query,function(done,progress)
+            session:load(direction,View.menuCapacity(ctx,PREVIEW_LINES),starter,done,progress)
+        end,render,Jobs.cancel)
     end
     load(0)
 end
 
 function Search.open(ctx, reader, starter, open)
     local tr = reader.tr
-    local o, names, queries = {limit=10}, {}, {}
-    local page = N.menu(T("Search"),tr:upper(),{})
-    local function ask(online)
-        local title = online and T("Online search") or T("Search")
-        N.ask(title,queries[online] or "",256,function(query)
-            queries[online], o.sha = query, nil
-            results(ctx,tr,query,online,o,starter,open)
-        end)
+    local session = Session.get(ctx,tr)
+    local o = session.options
+    local page = N.menu(T("Search") .. "  •  " .. tr:upper(),"",{})
+    local refresh
+    local function submit(query)
+        -- A deliberate resubmission retries Wi-Fi after a previous failure.
+        local previous = session.pages[1]
+        if session.query ~= query or (previous and previous.localOnly and not session.offline) then
+            session:invalidate()
+        end
+        session.query = query
+        refresh()
+        results(ctx,session,starter,open)
     end
-    local function setScope(value)
-        o.scope, o.books, names = value, nil, {}
+    local function edit()
+        N.ask(T("Search"),session.query,256,submit)
+    end
+    local function search()
+        if session.query == "" then return edit() end
+        submit(session.query)
+    end
+    local function setScope(value,ids,names)
+        session:invalidate()
+        o.scope, o.books, session.names = value, ids, names or {}
     end
     local function currentBook()
-        o.scope, o.books, names = "bible", {reader.book}, {reader.name}
+        setScope("bible",{reader.book},{reader.name})
     end
     local function bookGrid()
-        selectBooks(ctx,reader,o,function(ids,labels) o.books,names = ids,labels end)
+        selectBooks(ctx,reader,o,function(ids,labels)
+            setScope(o.scope,ids,#ids <= 2 and labels or nil)
+        end)
     end
     local function setWords(mode)
+        session:invalidate()
         o.words = mode
         if mode ~= "all" then o.proximity = nil end
     end
-    local function setMatch(value) o.match = value end
-    local function reset()
-        o, names, page.index = {limit=10}, {}, 1
-        page.onReturn()
+    local function setMatch(value)
+        session:invalidate()
+        o.match = value
     end
-    local function more() advanced(ctx,o,tr) end
-    local function refresh()
-        local items = {{label=T("Search saved chapters"),detail=T("Available offline"),run=function() ask(false) end}}
+    local function reset()
+        session:invalidate()
+        o = {}
+        session.options, session.names, page.index = o, {}, 1
+        refresh()
+    end
+    local function clear()
+        local ok = session:clear()
+        o, page.index = session.options, 1
+        refresh()
+        if not ok then N.error("Unable to save") end
+    end
+    local function more() advanced(ctx,session) end
+
+    refresh = function()
+        local items = {}
         local function add(label,detail,run,active)
             items[#items+1] = {label=label,detail=detail,run=run,active=active}
         end
-        if not ctx.state.offline and connected(ctx) then add(T("Online search"),"getBible Search",function() ask(true) end) end
+        local hasQuery = session.query ~= ""
+        add(T("Search"),nil,search,true)
+        if hasQuery then add(session.query .. "  ›",nil,edit) end
         local scope = caption(scopes,o.scope)
-        local bookText = #names == 0 and T("All books") or table.concat(names,", ")
-        if #names > 2 then bookText = T("{count} selected books",{count=#names}) end
+        local count = #(o.books or {})
+        local bookText = T("All books")
+        if count > 0 then
+            bookText = #session.names == count and table.concat(session.names,", ")
+                or T("{count} selected books",{count=count})
+        end
+        page.subtitle = T("Search scope") .. "  •  " .. (count > 0 and bookText or scope)
         if ctx.input.pointer then
-            local groups = {{start=1,count=#items}}
-            items[1].active = true
+            local groups = {{start=1,count=#items,editor=hasQuery}}
             local function group(title,count)
                 groups[#groups+1] = {start=#items+1,count=count,title=title}
             end
@@ -237,23 +290,22 @@ function Search.open(ctx, reader, starter, open)
                         row[1] == (value or choices[1][1]))
                 end
             end
-            buttons("Search scope",scopes,#names > 0 and "books" or o.scope,setScope)
+            buttons("Search scope",scopes,count > 0 and "books" or o.scope,setScope)
             group(nil,2)
-            local single = #names == 1 and o.books[1] == reader.book
+            local single = count == 1 and o.books[1] == reader.book
             add(reader.name,nil,function()
                 if single then setScope("bible") else currentBook() end
                 refresh()
             end,single)
-            add((#names > 0 and not single and bookText or T("Books")) .. "  ›",nil,bookGrid,#names > 0 and not single)
+            add((count > 0 and not single and bookText or T("Books")) .. "  ›",nil,bookGrid,count > 0 and not single)
             buttons("Words",words,o.words,setWords)
             buttons("Match",matching,o.match,setMatch)
-            group(nil,2)
+            group(nil,hasQuery and 3 or 2)
             local active = o.case_sensitive or o.diacritics == "exact" or o.proximity ~= nil
-                or o.sort == "relevance" or (o.exclude and #o.exclude > 0) or o.limit ~= 10
+                or o.sort == "relevance" or (o.exclude and #o.exclude > 0) or o.limit ~= nil
             add(T("More filters") .. "  ›",nil,more,active)
             add(T("Reset filters"),nil,reset)
             page.groups = groups
-            page.subtitle = tr:upper() .. "  •  " .. (#names > 0 and bookText or scope)
         else
             add(T("Search scope"),scope,function()
                 local choices = {}
@@ -269,11 +321,16 @@ function Search.open(ctx, reader, starter, open)
             add(T("More filters"),caption(order,o.sort),more)
             add(T("Reset filters"),nil,reset)
         end
+        if hasQuery then add(T("Clear search"),nil,clear) end
         page.items = items
+        session:save()
         ctx:invalidate()
     end
+    page.cancel = function() session:save() end
     page.onReturn, page.onResume = refresh, refresh
     refresh()
+    if session.query == "" then edit()
+    elseif session.reopen then results(ctx,session,starter,open) end
 end
 
 return Search

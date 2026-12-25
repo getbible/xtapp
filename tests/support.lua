@@ -97,6 +97,30 @@ local function events(ctx)
         self.prompt, self.callback = nil, nil
         cb(ctx, value)
     end
+    -- Docked note input belongs to the host. Edits outside its rectangle
+    -- (such as Delete) must explicitly close it before showing a dialog.
+    ctx.input.keyboard_h = math.min(310,ctx.screen.height//2)
+    function ctx.input:edit(options)
+        assert(self.pointer and not self.prompt and options.enter=="save" and options.multiline)
+        local box = options.rect
+        assert(box.y+box.h<ctx.screen.height-self.keyboard_h)
+        self.prompt = {text=options.text,max_bytes=256,rect=box,enter=options.enter}
+        self.callback = function(_,value)
+            options.on_end(ctx,value or options.text,value and "enter" or "back")
+        end
+        local handle = {}
+        function handle:close()
+            local value = ctx.input.prompt.text
+            ctx.input.prompt,ctx.input.callback = nil,nil
+            return value
+        end
+        function handle:set_text(value) ctx.input.prompt.text = value end
+        function self:change(value)
+            self.prompt.text = value
+            options.on_change(ctx,value)
+        end
+        return handle
+    end
     function ctx.net:request(opts, receive)
         if self.busy then return nil, "busy" end
         assert(opts.url:match("^https://") and #opts.url <= 1024)
@@ -249,7 +273,7 @@ function Support.new(width, height)
         self.texts[#self.texts + 1] = text
         if opts.wrap == "word" then
             local _, _, consumed = opts.font:layout(text, w, h, opts)
-            assert(consumed == #text)
+            assert(opts.overflow == "ellipsis" or consumed == #text)
             self.body[#self.body + 1] = text
         end
     end

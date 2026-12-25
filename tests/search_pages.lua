@@ -40,12 +40,12 @@ ctx.files = files
 function ctx.net:request() error("A saved search attempted to go online") end
 package.loaded["domain.bible"] = nil
 local J = require("domain.jobs")
-local function page(query, options, after)
+local function page(query, options, after, reverse)
     local result
     J.search(ctx,tr,query,nil,function(rows, err)
         assert(rows and not err and not result, err)
         result = rows
-    end,function() end,options,after)
+    end,function() end,options,after,reverse)
     ctx:drain()
     return assert(result)
 end
@@ -53,9 +53,10 @@ end
 -- Check both the page boundary and final order, including ties on adjacent
 -- pages. A repeated cursor must fail instead of looping forever.
 local function expect(options, expected)
-    local seen, keys, cursor = {}, {}, nil
+    local seen, keys, cursor, batches = {}, {}, nil, {}
     repeat
         local rows = page("love",options,cursor)
+        batches[#batches+1] = rows
         if rows.more then assert(#rows == (options.limit or 100)) end
         for _, row in ipairs(rows) do
             local key = row.book.."/"..row.ch.."/"..row.v
@@ -68,6 +69,15 @@ local function expect(options, expected)
     until not rows.more
     local actual = table.concat(keys," ")
     assert(actual == expected, "Unexpected search order "..actual)
+    -- Walk back through ties and chapter boundaries after page eviction.
+    for i=#batches,2,-1 do
+        local previous = page("love",options,batches[i][1],true)
+        assert(#previous == #batches[i-1])
+        for j,row in ipairs(previous) do
+            local wanted = batches[i-1][j]
+            assert(row.book == wanted.book and row.ch == wanted.ch and row.v == wanted.v)
+        end
+    end
 end
 
 local ot = "1/1/1 1/1/2 1/1/3 1/2/1 39/1/1"

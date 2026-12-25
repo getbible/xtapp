@@ -39,13 +39,61 @@ local function checkMenu()
     assert(key(s, "ok") == "handled")
 end
 
+-- An asynchronously filled reference list must not shift rows while the
+-- user is selecting one. Each network edge is reached by keys or by touch.
+local function checkMenuPages()
+    local page, previews = 0, 0
+    local s = {kind="menu", title="Bookmarks", detailLines=3, items={},
+        previous=function() page=page-1 end, following=function() page=page+1 end}
+    for i=1,27 do s.items[i] = {label="John 3:"..i} end
+    View.draw(ctx,g,s)
+    local m = s._layout
+    assert(View.menuCapacity(ctx,3)==m.per)
+    local original = g.text_box
+    function g:text_box(x,y,w,h,value,opts)
+        if opts.wrap=="word" then
+            previews = previews+1
+            assert(opts.overflow=="ellipsis" and h==3*opts.font.line_height+4)
+            assert(y+h<=m.bottom)
+        end
+        return original(self,x,y,w,h,value,opts)
+    end
+    s.items[1].detail = ("A reference preview. "):rep(60)
+    s.items[2].detail = "Short."
+    View.draw(ctx,g,s)
+    g.text_box = original
+    assert(s._layout.row==m.row and s._layout.per==m.per and previews==2)
+    assert(touch(s,m.x+18,m.top+2*m.row-8)=="select" and s.index==2)
+    key(s,"up")
+    assert(page==0 and s.index==1)
+    key(s,"up")
+    assert(page==-1)
+    touch(s,m.x,m.footer+4)
+    assert(page==-2)
+    s.index = #s.items
+    View.draw(ctx,g,s)
+    key(s,"down")
+    assert(page==-1)
+    touch(s,0,0,"swipe_left")
+    assert(page==0)
+
+    s.detailLines, s.resultOffset, s.resultTotal = 2, 30, 289
+    View.draw(ctx,g,s)
+    assert(View.menuCapacity(ctx,2)==s._layout.per)
+    local visible = (30 + s._layout.first) .. "–57"
+    assert(g.texts[#g.texts]==visible.." / 289")
+    s.resultTotal = nil
+    View.draw(ctx,g,s)
+    assert(g.texts[#g.texts]==visible)
+end
+
 local function checkChapter(size)
     local s = {kind = "reader", title = "John 3", subtitle = "KJV", size = size, verses = {}}
     local original = {}
     for i = 1, 37 do
         local value = ("Text 中文 É "):rep(i == 5 and 383 or i % 15 + 4)
         original[i] = value
-        s.verses[i] = {id = i + 1, text = value, marked = i % 2 == 0, note = true}
+        s.verses[i] = {id = i + 1, text = value, marked = i % 2 == 0}
     end
     View.draw(ctx, g, s)
     assert(s._layout.buttonHeight == s._layout.small.line_height + 6)
@@ -162,6 +210,7 @@ for _, size in ipairs({{480, 800}, {552, 768}, {758, 1024}}) do
         ctx.screen.width, ctx.screen.height = size[rotate and 2 or 1], size[rotate and 1 or 2]
         View.prepare(ctx, 24)
         checkMenu()
+        checkMenuPages()
         checkParagraphs()
         for _, px in ipairs({20, 24, 30, 36}) do checkChapter(px) end
         checkStudy()

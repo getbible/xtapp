@@ -52,7 +52,7 @@ end
 
 -- Limit memory to one page. Bible order can resume at the last chapter.
 -- For relevance, scan the selected chapters and keep the best remaining hits.
-function J.search(ctx, tr, query, starter, done, progress, options, after)
+function J.search(ctx, tr, query, starter, done, progress, options, after, reverse)
     local finish, later = operation(ctx, done)
     local o, list, matches = options or {}, {}, {}
     local selected, ranked = {}, o.sort == "relevance"
@@ -64,37 +64,55 @@ function J.search(ctx, tr, query, starter, done, progress, options, after)
     end
     local score = require("domain.local_search").compile(query, o)
     local limit = o.limit or 100
-    local i = not ranked and after and after.index - 1 or 0
+    -- Reading backward from the first hit is the inverse of reading forward
+    -- from the last. This also works after the preceding page left the cache.
+    local step = reverse and -1 or 1
+    local start = not ranked and after and after.index or (reverse and #list or 1)
+    local i = start - step
+    local function complete()
+        if reverse then
+            for j=1,#matches//2 do
+                local other = #matches-j+1
+                matches[j],matches[other] = matches[other],matches[j]
+            end
+        end
+        finish(matches)
+    end
     local function add(ref, v, j, value)
-        -- The saved chapter order breaks ties without assigning a new ID.
-        if after and (value > after.score or (value == after.score and
-            (i < after.index or (i == after.index and j <= after.pos)))) then return end
+        -- Rank ties use the same book, chapter and verse order in both directions.
+        if after then
+            if step*value > step*after.score then return end
+            if value == after.score and (step*i < step*after.index
+                or (i == after.index and step*j <= step*after.pos)) then return end
+        end
         local pos = #matches + 1
         if pos > limit then
             matches.more = true
-            if not ranked or value <= matches[limit].score then return end
+            if not ranked or step*value <= step*matches[limit].score then return end
         end
-        while ranked and pos > 1 and matches[pos-1].score < value do pos = pos - 1 end
+        while ranked and pos > 1 and step*matches[pos-1].score < step*value do pos = pos - 1 end
         if #matches == limit then matches[limit] = nil end
         local text = #v.text > 256 and v.text:sub(1,utf8.offset(v.text,0,257)-1) or v.text
         table.insert(matches,pos,{book=ref.book, name=ref.name, ch=ref.ch, v=v.id, text=text,
             index=i, pos=j, score=value})
     end
     local function advance()
-        i = i + 1
+        i = i + step
         local ref = list[i]
-        if not ref then return finish(matches) end
-        if (i-1) % 20 == 0 then
+        if not ref then return complete() end
+        if (i-start) % 20 == 0 then
             if ctx.budget then ctx.budget:extend() end
-            progress(ref.name .. " " .. ref.ch .. "\n\n" .. T("Chapters") .. "  " .. i .. "/" .. #list ..
+            local processed = reverse and #list-i+1 or i
+            progress(ref.name .. " " .. ref.ch .. "\n\n" .. T("Chapters") .. "  " .. processed .. "/" .. #list ..
                 "\n" .. T("Results") .. "  " .. #matches)
         end
         local function scan(verses, err)
             if not verses then return finish(nil, err) end
-            for j, v in ipairs(verses) do
+            for j=reverse and #verses or 1, reverse and 1 or #verses, step do
+                local v = verses[j]
                 local value = score(v.text)
                 if value then add(ref, v, j, ranked and value or 0) end
-                if matches.more and not ranked then return finish(matches) end
+                if matches.more and not ranked then return complete() end
             end
             later(advance)
         end
@@ -207,10 +225,10 @@ end
 function J.online(ctx, tr, query, offset, done, options)
     local active = {}
     job = active
-    active.handle = require("domain.online_search").run(ctx,tr,query,offset,function(result,err)
+    active.handle = require("domain.online_search").run(ctx,tr,query,offset,function(result,err,disconnected)
         if job ~= active then return end
         job = nil
-        done(result,err)
+        done(result,err,disconnected)
     end,options)
 end
 

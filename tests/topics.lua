@@ -35,7 +35,7 @@ local rows, err, cached = get("af")
 assert(not err and not cached and #rows == 2)
 assert(ctx.requests == 3 and ctx.urls[1] == root .. "index.json"
     and ctx.urls[2] == root .. "catalog.json" and ctx.urls[3] == root .. "locales/af.json")
-assert(rows[1].name == "Baptism" and rows[2].name == "Owerspel")
+assert(rows[1].name == "Doop" and rows[2].name == "Owerspel")
 assert(rows[2].id == "adultery" and rows[2].english == "Adultery")
 assert(table.concat(rows[2].verses[2], "/") == "3/18/20")
 local read = ctx.storage.read
@@ -52,7 +52,7 @@ assert(cached and not err and ctx.requests == 4 and ctx.urls[4] == root .. "inde
 -- Fetch only the additional locale, retaining earlier translations offline.
 respond("locales/zh-hant", {schema_version=1, locale="zh-hant", topics={baptism="洗禮"}})
 assert(get("zh-Hant")[2].name == "洗禮" and ctx.requests == 5)
-assert(get("fr")[1].name == "Adultery" and ctx.requests == 6)
+assert(get("fr")[1].name == "Adultère" and ctx.requests == 6)
 assert(get("af",true)[2].name == "Owerspel" and ctx.requests == 6)
 
 -- A weekly online check reads the small index only. A failed request leaves
@@ -106,7 +106,7 @@ Topics.get(ctx, "af", false, function() error("Cancelled callback") end, true)
 assert(ctx:tick())
 Topics.cancel()
 ctx:drain()
-assert(ctx.requests == before + 2 and get("af",true)[1].name == "Baptism")
+assert(ctx.requests == before + 2 and get("af",true)[1].name == "Doop")
 clock.epoch_sec = clock.epoch_sec + week
 before = ctx.requests
 rows, err, cached = get("af")
@@ -115,5 +115,5 @@ assert(ctx.requests == before + 3 and get("af") and ctx.requests == before + 3)
 assert(get("af",true)[1].name == "Doop" and get("zh-Hant",true)[2].name == "洗禮")
 assert(Topics.remove(ctx) and not Topics.cached(ctx))
 assert(not get("af", true) and ctx.storage:read("personal-v1.json") == "private")
-assert(get("fr")[1].name == "Adultery" and Topics.cached(ctx))
+assert(get("fr")[1].name == "Adultère" and Topics.cached(ctx))
 print("Bookmark catalogue, locale fallback, offline storage, safe refresh and cancellation passed")

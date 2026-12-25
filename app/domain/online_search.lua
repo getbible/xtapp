@@ -20,6 +20,7 @@ local function text(s, max)
     return type(s) == "string" and s:find("%S") and (utf8.len(s) or max+1) <= max
 end
 
+-- Reuse the wire contract when restoring the last query from private storage.
 local function parameters(tr, query, offset, options)
     if type(tr) ~= "string" or #tr > 64 or not tr:match("^[%w_%-]+$")
         or not text(query, 500) or not integer(offset, 0, 10000) then return end
@@ -48,6 +49,10 @@ local function parameters(tr, query, offset, options)
     if #books > 0 then p.books = books end
     if #exclude > 0 then p.exclude = exclude end
     return p
+end
+
+function Search.valid(tr, query, offset, options)
+    return type(options) == "table" and parameters(tr,query,offset,options) ~= nil
 end
 
 local function request(ctx, tr, p)
@@ -106,7 +111,7 @@ local function page(doc, tr, requested)
     local offset = reference and 0 or q.offset or requested
     if not integer(offset,0,10000) or (q.returned and q.returned ~= #rows)
         or (q.total and not integer(q.total,0)) then return end
-    return {rows=rows, offset=offset, total=q.total or #rows,
+    return {rows=rows, offset=offset, total=q.total or (not q.has_more and offset+#rows or nil),
         sha=not reference and type(q.sha) == "string" and q.sha or nil,
         more=not reference and q.has_more == true and #rows > 0 and offset + #rows <= 10000}
 end
@@ -117,10 +122,15 @@ function Search.run(ctx, tr, query, offset, done, options)
         self.closed = true
         if self.handle then self.handle:cancel(); self.handle = nil end
     end
-    local function finish(result, err)
+    local function finish(result, err, disconnected)
         if op.closed then return end
         op.closed, op.handle = true, nil
-        done(result, err)
+        done(result, err, disconnected)
+    end
+    -- An empty answer or a rejected query is authoritative. Only transport
+    -- failures permit the caller to substitute results from the card.
+    local function offline(err)
+        return err == "no_network" or err == "timeout" or err == "io_error"
     end
     options = options or {}
     local p = parameters(tr, query, offset, options)
@@ -140,6 +150,7 @@ function Search.run(ctx, tr, query, offset, done, options)
             return later(1)
         end
         if not res.ok or res.status ~= 200 or res.err then
+            if not res.ok and offline(res.err) then return finish(nil,res.err,true) end
             local problem = res.body and ctx.json:decode(res.body)
             if type(problem) ~= "table" then problem = {} end
             if not retried and (res.status == 429 or res.status == 503) then
@@ -159,11 +170,12 @@ function Search.run(ctx, tr, query, offset, done, options)
             p.offset = 0
             return later(1)
         end
+        result.limit = p.limit
         finish(result)
     end
     start = function()
         if op.closed then return end
-        if not ctx.net or ctx.state.offline then return finish(nil, "Unavailable offline") end
+        if not ctx.net or ctx.state.offline then return finish(nil, "Unavailable offline", true) end
         local req = request(ctx, tr, p)
         if not req then return finish(nil, "Invalid search") end
         local handle, err = ctx.net:request(req, receive)
@@ -171,7 +183,7 @@ function Search.run(ctx, tr, query, offset, done, options)
             busy = busy + 1
             return later(300)
         end
-        if not handle then return finish(nil, err or "Search unavailable") end
+        if not handle then return finish(nil, err or "Search unavailable",offline(err)) end
         op.handle = handle
     end
     if p then tr = tr:lower(); start() else finish(nil, "Invalid search") end
