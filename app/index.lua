@@ -629,27 +629,6 @@ local function controls()
         "\n\n" .. T("Downloads") .. "   Wi-Fi\n" .. T("Saved chapters") .. "   " .. T("Available offline"))
 end
 
-local function about()
-    local repo = "https://github.com/getbible/xtapp"
-    local function link(title, url, detail)
-        return {label=title, detail=detail or url, run=function() N.link(title, url) end}
-    end
-    local page = N.menu("GetBible", nil, {
-        link(T("Documentation"), "https://getbible.net/"),
-        link(T("CrossWire Module Integration"), "https://getbible.net/project/builders/"),
-        link("CrossWire Bible Society", "https://wiki.crosswire.org/Frontends:getBible", "The SWORD Project"),
-        link(T("App Functionality Support"), "https://git.vdm.dev/getBible/support"),
-        link(T("Source code"), repo),
-        link("Apache License 2.0", repo .. "?tab=Apache-2.0-1-ov-file", "getBible XTApp"),
-        link("True Christian Church", "https://truechristian.church/")
-    })
-    page.intro = table.concat({
-        T("GetBible is a front-end for the CrossWire Bible Society - Sword modules."),
-        T("GetBible's APIs are in perfect sync with the CrossWire modules."),
-        T("Each translation, dictionary and commentary has its own distribution terms.")
-    }, " ")
-end
-
 settings = function()
     N.menu(T("Settings"),"getBible",{
         {label=T("Text size"),run=sizeMenu},
@@ -662,7 +641,7 @@ settings = function()
         {label=T("Sleep screen"),run=sleepMenu},
         {label=T("Downloads"),run=downloads},
         {label=T("Reading controls"),run=function() Buttons.open(ctx,controls) end},
-        {label=T("About"),run=about},
+        {label=T("About"),run=function() require("about").open() end},
     })
 end
 

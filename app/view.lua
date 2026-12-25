@@ -138,10 +138,10 @@ local function footer(g, m, caption, progress, total, prev, nextPage)
     label(g, m.small, x + side, cy - m.small.line_height // 2, m.w - 2 * side, caption, false, "center")
 end
 
-local function menuCapacity(m, lines, intro)
+local function menuCapacity(m, lines)
     local gap = lines * (m.small.line_height + 2)
-    local content = (m.linkHeight or m.normal.line_height) + gap
-    local depth = max(54, content + (intro and 10 or m.pad))
+    local content = m.normal.line_height + gap
+    local depth = max(54, content + m.pad)
     return max(1, (m.bottom - m.top) // depth), gap
 end
 
@@ -157,24 +157,6 @@ local function menu(g, m, s)
     s.index = clamp(s.index, n)
     local tx = m.x + m.pad
     local tw = m.w - m.pad * 2 - 20
-    if s.intro then
-        -- Long translated link names need a second line on narrow screens.
-        -- Reserve it before calculating pagination and tap targets.
-        for _,item in ipairs(s.items) do
-            if m.small:measure(item.label) > tw then
-                m.linkHeight = m.small.line_height * 2 + 2
-                break
-            end
-        end
-        local opts = {font=m.small, wrap="word", line_gap=3}
-        local height = m.bottom - m.top - m.pad - 84
-        local _, used, bytes = m.small:layout(s.intro, m.w, height, opts)
-        if bytes == #s.intro then
-            g:text_box(m.x, m.top, m.w, used, s.intro, opts)
-            m.headerEnd = m.top
-            m.top = m.top + used + m.pad
-        end
-    end
     -- A consistent row height across pages keeps touch targets in place.
     if not s.detailLines and (s._details == nil or s._items ~= s.items) then
         s._details, s._items = false, s.items
@@ -185,11 +167,16 @@ local function menu(g, m, s)
     -- Reserve the same space before and after each verse preview arrives.
     -- Touch targets must stay put while the network fills in the detail.
     local lines = s.detailLines or (s._details and 1 or 0)
-    local per, gap = menuCapacity(m, lines, s.intro)
-    local row = (m.bottom - m.top) // per
-    local page = (s.index - 1) // per
-    m.row, m.per, m.first = row, per, page * per + 1
-    m.last = min(n, m.first + per - 1)
+    local per, gap = menuCapacity(m, lines)
+    local page, pages
+    if s.intro and require("about").layout(g,m,s,tw,gap) then
+        page, pages = m.aboutPage - 1, #m.aboutPages
+    else
+        page, pages = (s.index-1) // per, (n+per-1) // per
+        m.row, m.per, m.first = (m.bottom-m.top) // per, per, page*per+1
+        m.last = min(n,m.first+per-1)
+    end
+    local row = m.row
     for i = m.first, m.last do
         local item, active = s.items[i], i == s.index
         local y = m.top + (i - m.first) * row
@@ -223,9 +210,9 @@ local function menu(g, m, s)
         end
     end
     if n == 0 then label(g, m.normal, m.x, m.top, m.w, T("No results")) end
-    local pages = (n + per - 1) // per
     local caption = n > 0 and (page + 1) .. " / " .. pages or ""
     local progress, total = m.last, n
+    if s.intro then progress, total = page + 1, pages end
     -- A result batch can span multiple physical screens. Show the visible
     -- range within the entire search, independent of the request size.
     if n > 0 and s.resultOffset ~= nil then
@@ -533,7 +520,9 @@ function View.draw(ctx, g, s)
 end
 
 local function turn(s, m, delta, byRow)
-    if m.targets then
+    if m.aboutPages then
+        require("about").turn(s,m,delta,byRow)
+    elseif m.targets then
         s.keyFocus = true
         s.index = clamp(s.index + delta, #s.items)
     elseif s.kind == "menu" then
@@ -618,7 +607,7 @@ local function tap(s, m, x, y)
         end
     elseif s.kind == "menu" then
         local i = m.first + (y - m.top) // m.row
-        if i <= m.last then s.index = i; return "select" end
+        if i <= m.last then s.index,s.introAt = i,nil; return "select" end
     elseif s.kind == "reader" and m.rows then
         for j,r in ipairs(m.rows) do
             local following = m.rows[j+1]
@@ -650,6 +639,11 @@ function View.input(ctx, ev, s)
         if s.field then return "handled" end
         if key == "ok" then
             if s.kind == "link" then return "back" end
+            if m.aboutPages and m.last == 0 then
+                turn(s,m,1)
+                ctx:invalidate()
+                return "handled"
+            end
             if s.focus then return "reference", s.focus end
             if s.action and s.action.alternate and s.alt then return "alternate" end
             if s.action then return "action" end
