@@ -1,0 +1,107 @@
+-- A pending operation owns its screen. Switching away invalidates late callbacks.
+local V = require("view")
+local I = require("domain.i18n")
+local T = I.t
+local N = {}
+local ctx, current
+
+function N.init(context)
+    ctx, current = context, nil
+end
+
+function N.show(screen)
+    current = screen
+    ctx:invalidate()
+    return screen
+end
+
+function N.back()
+    local old = current
+    if not old.parent then return end
+    N.show(old.parent)
+    if old.cancel then old.cancel() end
+end
+
+function N.menu(title, subtitle, items, index)
+    return N.show({kind="menu", title=title, subtitle=subtitle, items=items, index=index or 1, parent=current})
+end
+
+function N.text(title, subtitle, text)
+    return N.show({kind="text", title=title, subtitle=subtitle, text=text, size=ctx.state.size, parent=current})
+end
+
+function N.preview(verse)
+    N.show({kind="preview", parent=current, verse=verse})
+end
+
+function N.error(message, fallback)
+    N.text("getBible", T("Error"), I.error(message, fallback))
+end
+
+function N.confirm(title, detail, action)
+    N.menu(title, detail, {
+        {label=T("Cancel"), run=N.back},
+        {label=T("Confirm"), run=function() N.back(); action() end}
+    })
+end
+
+function N.ask(title, initial, bytes, done)
+    local _, err = ctx.input:text({title=title, text=initial or "", max_bytes=bytes}, function(_, value)
+        if value then
+            value = value:match("^%s*(.-)%s*$")
+            if value ~= "" then done(value) end
+        end
+    end)
+    if err then N.error(err) end
+end
+
+function N.wait(title, start, success, cancel)
+    local active = N.text(title, T("Back") .. " • " .. T("Cancel"), T("Loading") .. "…")
+    active.cancel = cancel
+    local function finish(result, err, cached)
+        if current ~= active then return end
+        current = active.parent
+        ctx:invalidate()
+        if result == nil then return N.error(err) end
+        success(result, cached)
+        if err then N.error(err) end
+    end
+    local function progress(message)
+        if current ~= active then return end
+        active.text = message
+        ctx:invalidate()
+    end
+    start(finish, progress)
+end
+
+function N.resume()
+    if current.onResume then current.onResume() end
+    ctx:invalidate()
+end
+
+function N.draw(g)
+    if current.kind == "preview" then return require("domain.wallpaper").draw(ctx, g, current.verse) end
+    V.draw(ctx, g, current)
+end
+
+function N.input(ev)
+    if current.kind == "preview" then
+        if (ev.type == "pointer" and ev.phase == "up")
+            or (ev.type == "key" and ev.phase == "up" and ev.key == "back")
+            or (ev.type == "key" and ev.phase == "down" and ev.key == "ok") then
+            N.back()
+        end
+        return true
+    end
+    local action, index = V.input(ctx, ev, current)
+    if action == "back" then N.back()
+    elseif current.kind == "menu" and action == "select" then
+        local item = current.items[index or current.index]
+        if item and item.run then item.run() end
+    elseif current.kind == "reader" and current.handle then
+        current.handle(action)
+    end
+    return action ~= nil
+end
+
+return N
