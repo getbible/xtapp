@@ -71,8 +71,10 @@ open = function(tr, book, name, ch, v, last, loaded, savedOnly)
     if tr == "kjv" and book == "43" and ch == 3 and not Bible.cached(ctx, tr, book, ch) then
         return show(starter())
     end
-    N.wait(name .. " " .. ch, function(cb)
-        Bible.verses(ctx, tr, book, ch, savedOnly or state.offline or not connected(ctx), cb)
+    -- A sleeping radio is not the Offline preference. The host joins a
+    -- saved Wi-Fi network on request, after the card lookup has missed.
+    N.reading(name .. " " .. ch, function(cb)
+        Bible.verses(ctx, tr, book, ch, savedOnly or state.offline, cb)
     end, show, Bible.cancel)
 end
 
@@ -114,18 +116,18 @@ local function previewReference(link, remove)
         link.name = "John"
         return preview(starter())
     end
-    N.wait(link.label,function(cb)
-        Bible.verses(ctx,tr,link.book,link.ch,state.offline or not connected(ctx),function(rows,err)
+    N.reading(link.label,function(cb)
+        Bible.verses(ctx,tr,link.book,link.ch,state.offline,function(rows,err)
             -- Allow removing a bookmark even if its text is not on this card.
             cb(rows or {},nil,nil,err)
         end)
     end,preview,Bible.cancel)
 end
 
-local function books(tr, success)
-    N.wait(tr:upper() .. " • " .. T("Books"), function(cb)
-        Bible.books(ctx, tr, state.offline or not connected(ctx), function(rows,err,cached)
-            if rows or err ~= "Unavailable offline" then return cb(rows,err,cached) end
+local function books(tr, success, paging)
+    N.reading(tr:upper() .. " • " .. T("Books"), function(cb)
+        Bible.books(ctx, tr, state.offline or (not paging and not connected(ctx)), function(rows,err,cached)
+            if rows or paging or err ~= "Unavailable offline" then return cb(rows,err,cached) end
             local saved = {}
             for _, r in ipairs(Jobs.saved(ctx,tr)) do
                 if not saved[1] or saved[#saved].id ~= r.book then
@@ -138,10 +140,10 @@ local function books(tr, success)
     end, success, Bible.cancel)
 end
 
-local function chapters(tr, book, success)
-    N.wait(book.name, function(cb)
-        Bible.chapters(ctx, tr, book.id, state.offline or not connected(ctx), function(rows,err,cached)
-            if rows or err ~= "Unavailable offline" then return cb(rows,err,cached) end
+local function chapters(tr, book, success, paging)
+    N.reading(book.name, function(cb)
+        Bible.chapters(ctx, tr, book.id, state.offline or (not paging and not connected(ctx)), function(rows,err,cached)
+            if rows or paging or err ~= "Unavailable offline" then return cb(rows,err,cached) end
             local saved = {}
             for _, r in ipairs(Jobs.saved(ctx,tr)) do
                 if r.book == book.id then saved[#saved+1] = {id=r.ch} end
@@ -213,24 +215,31 @@ navigate = function()
 end
 
 adjacent = function(direction)
-    local tr = reader.tr
-    books(tr, function(rows)
-        local bi = find(rows, reader.book)
-        if not bi then return chooseBook(tr, rows) end
-        chapters(tr, rows[bi], function(list)
-            local ci = find(list, reader.ch)
-            if not ci then return chooseChapter(tr, rows[bi], list) end
-            local chapter = list[ci + direction]
-            local backwards = direction < 0
-            if chapter then return open(tr, reader.book, reader.name, chapter.id, nil, backwards) end
+    local tr, backwards = reader.tr, direction < 0
+    local current = {id=reader.book, name=reader.name}
+    local nextId = reader.ch + direction
+    -- Direct search hits can be on disk without either catalogue. Only use
+    -- an exact neighbor here. A sparse list could skip an unsaved chapter.
+    if nextId > 0 and (Bible.cached(ctx,tr,current.id,nextId)
+        or (tr == "kjv" and current.id == "43" and nextId == 3)) then
+        return open(tr,current.id,current.name,nextId,nil,backwards)
+    end
+    chapters(tr, current, function(list)
+        local ci = find(list, reader.ch)
+        if not ci then return chooseChapter(tr, current, list) end
+        local chapter = list[ci + direction]
+        if chapter then return open(tr, current.id, current.name, chapter.id, nil, backwards) end
+        books(tr, function(rows)
+            local bi = find(rows, current.id)
+            if not bi then return chooseBook(tr, rows) end
             local book = rows[bi + direction]
             if not book then return N.text("getBible", tr:upper(),
                 (backwards and "◀  " or "▶  ") .. reader.title) end
             chapters(tr, book, function(other)
                 open(tr, book.id, book.name, other[backwards and #other or 1].id, nil, backwards)
-            end)
-        end)
-    end)
+            end, true)
+        end, true)
+    end, true)
 end
 
 local function switch(tr)
@@ -472,6 +481,7 @@ local function downloads()
         end}
     end
     items[#items+1] = Topics.entry(ctx,reader,previewReference)
+    items[#items+1] = {label=T("Commentary"),run=function() Study.downloads(ctx) end}
     N.menu(T("Downloads"),tr:upper() .. "  •  " .. T("Saved chapters") .. "  " .. #list,items)
 end
 
@@ -707,6 +717,8 @@ function on_input(_, ev)
 end
 
 function on_leave()
+    N.cancelReading()
+    Study.cancelDownloads()
     N.stopBackground()
     if refreshing then Daily.cancel(); refreshing = false end
     local p = reader.fallback or ref()

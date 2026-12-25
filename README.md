@@ -40,7 +40,24 @@ Select a verse to bookmark it, write a note, share it, choose a favorite or stud
 
 ## Commentary
 
-Choose **Commentary → Favorites** to pin or unpin modules. Favorites appear first in the list and as shortcuts on the verse menu. The reader caches recent answers and their references together.
+Choose **Commentary → Favorites** on a verse to pin or unpin modules. Favorites appear first in the commentary list and as shortcuts on the verse menu. A star alone uses no download space.
+
+### Download a commentary
+
+1. Open **Downloads → Commentary** from the main menu, or **Commentary → Downloads** from a verse.
+2. Select a title or choose **Download • Favorites** to get all favorites that are missing or incomplete. The batch action is also available in **Commentary → Favorites**. Review the estimated source size and confirm.
+3. Keep the reader open during the transfer. Back cancels it. Choosing Download again resumes with the missing books, or missing chapters for an oversized book. Finished books remain readable after an interruption.
+4. Once a title says **Available offline**, open any verse covered by that commentary, including those you have never read. The commentary follows the same book, chapter and verse across translations. Download the Bible as well to read referenced Scripture without Wi-Fi.
+
+For a saved title, **Refresh** checks for a new revision and downloads changed books. **Remove download** clears the archive. It keeps your favorites, notes, bookmarks and separate cache of previously opened answers. Unpinning a favorite also leaves downloaded material on the card.
+
+The reader uses the [Commentaries v1 API](https://getbible.net/api/commentaries/v1/). It retrieves a whole commentary when it fits the 8 MiB transfer limit and otherwise uses the published book or chapter documents. It checks the coverage index and chapter bytes against the published SHA-256 manifest before indexing them. A favorites batch shares one manifest. Each title uses a data file and an index on the card, independent of the recent-answer cache. Local reads check each 32 KiB block. Very long entries open in numbered sections.
+
+If the connection drops while getting the 1.95 MB manifest, a new download can use the smaller checksums packaged with the app. These cover 30 titles and take about 99 kB before compression. Each book must match the checksum of its ordered chapter digests before any of its entries become readable. A different edition requires the current manifest. **Refresh** always requires the online manifest. Maintainers can regenerate the snapshot with `node scripts/commentary-checksums.mjs hashes.json` using the [published manifest](https://commentaries.getbible.net/v1/hashes.json).
+
+Treasury of Scripture Knowledge uses about 49 MB for all 66 books in the tested edition. Leave additional room for the manifest, temporary transfers and updates. Refresh appends revised data and preserves the previous book until its replacement is verified. Removing and downloading a title again reclaims space occupied by superseded data.
+
+### Follow references
 
 Tap an underlined citation in a commentary to preview the corresponding passage. On Classic, use Up and Down to select a citation, OK to open it and Left and Right to turn pages. **References** lists every structured target even when the printed text cannot be matched. A citation with several possible destinations opens a short list. Earlier cached answers keep working offline and gain inline links when refreshed online.
 
@@ -70,6 +87,8 @@ Choose **Share** on a verse, then the verse itself, a range endpoint or individu
 
 Use **Downloads → Download translation** to save the selected Bible for offline reading. **Download book** saves just the current book. The card stores book and chapter lists, chapter text and the selected edition’s notice. Without Wi-Fi you can reopen the app, browse, search saved chapters and read without changing any settings. If only individual chapters were saved, the reader can build the missing navigation lists from those chapters.
 
+Turning a page reads the card first. If a chapter or a navigation list needed for the turn is missing, the reader asks XTApp to connect to a saved Wi-Fi network and fetch it. The open Bible turns its pages while you wait. Press Back to cancel and keep your place. If the connection fails, you can return to the same page and try again. Opening a reference or an unsaved commentary entry works the same way. Saved pages and routine update checks do not wake a sleeping radio.
+
 Keep the app in the foreground while the transfer runs. Back stops it. Run the same command again to resume. **Saved chapters** lists the local material. **Offline** blocks network requests and **Online** permits them again. Removing a translation's downloaded text preserves personal entries.
 
 The XTApp network API can save at most 8 MiB in one response. A one-byte range request checks the translation's uncompressed size. When the whole edition fits, the reader downloads it in one file. Larger editions and unknown sizes use the book endpoints. A book that cannot be downloaded as one file can fall back to individual chapters. An interrupted connection is retried twice with backoff. A failed card write stops the operation so the user can check available storage.
@@ -80,7 +99,7 @@ With a valid clock, the first connected foreground Bible request after seven day
 
 The published hashes identify revisions. A local CRC checks each stored record when read. A failed check leaves the saved text available. Disconnected readers skip revision checks, and saved text has no expiry date.
 
-- Public chapter, catalogue and dictionary index files live in the app’s card directory. The app uses private storage for notes, bookmarks, daily readings and the most recent 96 study answers. Read a study entry online first to make it available offline.
+- Public chapter, catalogue and dictionary index files live in the app’s card directory. The app uses private storage for notes, bookmarks, daily readings and the most recent 96 study answers. For dictionaries and commentaries without a full download, only recently opened answers are available offline.
 - Scripture requests identify the requested edition and reference. Study requests go to the [dictionaries](https://dictionaries.getbible.net) and [commentaries](https://commentaries.getbible.net) services. The [Bookmarks API](https://bookmarks.getbible.net/v1/) supplies public topics and translated names. Topic searches, personal bookmarks and notes stay on the reader. Private app storage is not an encrypted backup.
 
 ## Interface languages

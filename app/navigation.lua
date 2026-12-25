@@ -12,6 +12,7 @@ function N.stopBackground()
 end
 
 function N.init(context)
+    N.cancelReading()
     N.stopBackground()
     ctx, current = context, nil
 end
@@ -78,12 +79,14 @@ function N.ask(title, initial, bytes, done, allowEmpty)
     if err then N.error(err) end
 end
 
-function N.wait(title, start, success, cancel)
-    N.stopBackground()
-    local active = N.text(title, T("Back") .. " • " .. T("Cancel"), T("Loading") .. "…")
-    active.cancel = cancel
+local function stopAnimation(screen)
+    if screen.timer then screen.timer:cancel(); screen.timer = nil end
+end
+
+local function wait(active, start, success)
     local function finish(result, err, cached, extra)
         if current ~= active then return end
+        stopAnimation(active)
         current = active.parent
         ctx:invalidate()
         if result == nil then return N.error(err) end
@@ -96,6 +99,43 @@ function N.wait(title, start, success, cancel)
         ctx:invalidate()
     end
     start(finish, progress)
+end
+
+function N.wait(title, start, success, cancel)
+    N.stopBackground()
+    local active = N.text(title, T("Back") .. " • " .. T("Cancel"), T("Loading") .. "…")
+    active.cancel = cancel
+    wait(active, start, success)
+end
+
+function N.cancelReading()
+    if current and current.kind == "loading" then
+        local old = current
+        current = old.parent
+        old.cancel()
+    end
+end
+
+-- A card hit can complete in start(). Only paint and schedule a page turn
+-- once we know the reader is still waiting. A busy timer queue leaves a
+-- static, fully usable screen with the same Back behavior.
+function N.reading(title, start, success, cancel)
+    N.cancelReading()
+    N.stopBackground()
+    local active = {kind="loading", title=title, text=T("Loading") .. "…", parent=current, frame=0}
+    active.cancel = function()
+        stopAnimation(active)
+        if cancel then cancel() end
+    end
+    current = active
+    wait(active, start, success)
+    local function tick()
+        if current ~= active then return end
+        active.frame = active.frame + 1
+        active.timer = ctx:after(300,tick)
+        ctx:invalidate()
+    end
+    tick()
 end
 
 function N.resume()

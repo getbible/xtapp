@@ -94,6 +94,8 @@ local function catalogue(ctx, kind, root, offline, cb)
                 and type(row.language) == "string" and row.entry_count ~= 0 then
                 out[#out + 1] = {
                     id = row.id, name = row.name, language = row.language,
+                    bytes = math.type(row.bytes) == "integer" and row.bytes > 0 and row.bytes or nil,
+                    book_count = math.type(row.book_count) == "integer" and row.book_count or nil,
                     strong_prefix = type(row.strong_prefix) == "string" and row.strong_prefix or nil,
                     license = type(row.license) == "string" and row.license or nil,
                 }
@@ -188,12 +190,13 @@ local function saveAnswer(op, answer, refs)
 end
 
 -- The shared JSON reader yields before each new 32 KiB block.
-local function scan(op, filename, fields, entries, complete)
+local function scan(op, filename, fields, entries, complete, source)
     local ctx = op.ctx
     local function parse()
-        local size = ctx.files:size(filename)
+        local size = source and source.size or ctx.files:size(filename)
         if not size or size < 1 or size > 8388608 then error("Invalid response size", 0) end
-        local peek, object, array, value = json.reader(ctx, filename, size)
+        local peek, object, array, value = json.reader(ctx, filename, size,
+            source and source.offset, source and source.checks)
         local data = {}
         object(function(key)
             if key == "entries" and entries then
@@ -213,7 +216,9 @@ local function scan(op, filename, fields, entries, complete)
         ctx.budget:extend()
         local ok, result = coroutine.resume(reader)
         if not ok then
-            if filename ~= TEMP then ctx.files:remove(filename) end
+            if source and result == "Damaged record" then
+                require("domain.commentary_archive").damaged(ctx,source.id,source.book,source.chapter)
+            elseif not source and filename ~= TEMP then ctx.files:remove(filename) end
             return finish(op, nil, "Cannot read study data. Check the card and try again.")
         end
         if coroutine.status(reader) ~= "dead" then return later(op, 1, step) end
@@ -388,7 +393,7 @@ local function positions(text, offset, phrase, group)
     end
 end
 
-function Study.comment(ctx, module, book, chapter, verse, offline, cb)
+function Study.comment(ctx, module, book, chapter, verse, offline, cb, part)
     local op = begin(ctx, offline, cb)
     book = tostring(book)
     if not moduleId(module) or not book:match("^[1-9]%d*$") or #book > 10
@@ -396,7 +401,12 @@ function Study.comment(ctx, module, book, chapter, verse, offline, cb)
         return finish(op, nil, "Invalid commentary reference.")
     end
     local path = module .. "/" .. book .. "/" .. chapter
-    if lookupCache(op, "c/" .. path .. "/" .. verse, true) then return end
+    -- An installed chapter takes precedence over the recent-answer ring,
+    -- including when Wi-Fi is available or the original verse was never read.
+    local source,err,covered = require("domain.commentary_archive").chapter(ctx,module,book,chapter)
+    if err then return finish(op,nil,err) end
+    if covered then return finish(op,nil,"No commentary for this verse.") end
+    if not source and lookupCache(op, "c/" .. path .. "/" .. verse, true) then return end
     local answers, size = {}, 0
     local refs, seen = {}, {}
     local metadata = {schema = true, commentary = true, book = true, chapter = true}
@@ -412,9 +422,12 @@ function Study.comment(ctx, module, book, chapter, verse, offline, cb)
     end
     local function entries(object, array, value, peek)
         array(function()
-            local entry, links = {}, {}
+            local entry, links, parts = {}, {}, 1
             object(function(key)
-                if fields[key] then entry[key] = value()
+                if key == "text" and source then
+                    entry.text,parts = require("domain.long_text").read(ctx,value,part)
+                    if not entry.text then entry.text = "" end
+                elseif fields[key] then entry[key] = value()
                 elseif key == "references" and peek() == "[" then
                     -- Skip a known miss in one pass. The optional "verses"
                     -- can follow "references", so otherwise defer decoding
@@ -426,15 +439,21 @@ function Study.comment(ctx, module, book, chapter, verse, offline, cb)
             if tostring(entry.book) ~= book or entry.chapter ~= chapter
                 or type(entry.text) ~= "string" then error("Invalid commentary entry", 0) end
             if covers(entry) and entry.text:find("%S") then
+                if parts > 1 then refs.parts = parts end
                 if answers[#answers] ~= entry.text then
                     size = size + #entry.text
                     if size <= MAX_TEXT then answers[#answers + 1] = entry.text end
                 end
                 if size > MAX_TEXT then return end
                 local groups = {}
-                for _, raw in ipairs(links) do
+                for i, raw in ipairs(links) do
+                    if i % 64 == 0 then coroutine.yield() end
                     local row = decode(ctx, raw)
                     local ref = target(row)
+                    if parts > 1 and ref then
+                        local phrase = type(row.text) == "string" and row.text or ref.label
+                        if not entry.text:find(phrase,1,true) then ref = nil end
+                    end
                     if ref then
                         local verses = ref.verses and table.concat(ref.verses, ",") or ref.v
                         local id = ref.book .. "/" .. ref.ch .. "/" .. verses
@@ -456,17 +475,21 @@ function Study.comment(ctx, module, book, chapter, verse, offline, cb)
             end
         end, "manual")
     end
-    request(op, COMMENTARIES .. path .. ".json", TEMP, function()
-        scan(op, TEMP, metadata, entries, function(doc)
+    local function readChapter()
+        scan(op, source and source.path or TEMP, metadata, entries, function(doc)
             if doc.schema ~= "getbible-commentary-chapter-v1" or doc.commentary ~= module
                 or tostring(doc.book) ~= book or doc.chapter ~= chapter then
                 return finish(op, nil, "Invalid commentary chapter.")
             end
             if size > MAX_TEXT then return finish(op, nil, "Commentary exceeds the device limit.") end
             if #answers == 0 then return finish(op, nil, "No commentary for this verse.") end
-            saveAnswer(op, table.concat(answers, "\n\n"), refs)
-        end)
-    end)
+            local answer = table.concat(answers, "\n\n")
+            if source then return finish(op,answer,nil,true,refs) end
+            saveAnswer(op,answer,refs)
+        end,source)
+    end
+    if source then return readChapter() end
+    request(op, COMMENTARIES .. path .. ".json", TEMP, readChapter)
 end
 
 return Study

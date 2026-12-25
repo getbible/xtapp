@@ -88,11 +88,18 @@ local function inline(text, refs)
     return links
 end
 
-local function comment(ctx, ref, module, preview)
-    N.wait(module.name, function(cb)
-        S.comment(ctx, module.id, ref.book, ref.ch, ref.v, ctx.state.offline, cb)
+local function comment(ctx, ref, module, preview, part)
+    N.reading(module.name, function(cb)
+        S.comment(ctx,module.id,ref.book,ref.ch,ref.v,ctx.state.offline,cb,part)
     end, function(text, cached, links)
         ctx.state.commentary = module.id
+        if links and links.parts and not part then
+            local items = {}
+            for i=1,links.parts do
+                items[i] = {label=tostring(i),run=function() comment(ctx,ref,module,preview,i) end}
+            end
+            return N.grid(subject(ref),T("Page") .. "  •  " .. links.parts,items,1,true)
+        end
         local action, open
         if preview and links and #links > 0 then
             local function list(refs)
@@ -108,7 +115,9 @@ local function comment(ctx, ref, module, preview)
                 preview(link)
             end
         end
-        local screen = N.text(subject(ref), subtitle(module, cached), text, action)
+        local title = subject(ref)
+        if part then title = title .. "  •  " .. part .. "/" .. links.parts end
+        local screen = N.text(title, subtitle(module, cached), text, action)
         if action then screen.links, screen.preview = inline(text, links), open end
     end, S.cancel)
 end
@@ -125,37 +134,40 @@ function M.shortcuts(ctx, ref, items, preview)
     end
 end
 
+-- Load the download UI only when needed. A leave event can interrupt a
+-- transfer without a Back event, including between two favorite modules.
+local downloads
+local function openDownloads(ctx,modules,editing)
+    downloads = require("commentary_menu")
+    downloads.open(ctx,modules,editing)
+end
+
+function M.cancelDownloads()
+    if downloads then downloads.cancel() end
+end
+
+function M.downloads(ctx)
+    N.wait(T("Commentary"),function(cb)
+        S.commentaries(ctx,ctx.state.offline,cb)
+    end,function(modules)
+        openDownloads(ctx,modules)
+    end,S.cancel)
+end
+
 function M.comment(ctx, ref, preview)
     N.wait(T("Commentary"), function(cb)
-        S.commentaries(ctx, ctx.state.offline, cb)
+        S.commentaries(ctx,ctx.state.offline,cb)
     end, function(modules)
-        local favorites = ctx.state.favoriteCommentaries or {}
-        local selected = ctx.state.commentary or "tsk"
-        local page, populate
-        local function manage()
-            local items = {}
-            for _, module in ipairs(modules) do
-                local item = {}
-                local function update()
-                    local saved = favorites[module.id]
-                    item.label = (saved and "★  " or "") .. module.name
-                    item.detail = saved and T("Remove from favorites") or T("Add to favorites")
-                end
-                item.run = function()
-                    if favorites[module.id] then favorites[module.id] = nil
-                    else favorites[module.id] = module.name end
-                    ctx.state.favoriteCommentaries = favorites
-                    update()
-                    populate()
-                    ctx:invalidate()
-                end
-                update()
-                items[#items+1] = item
-            end
-            N.menu(T("Favorites"), T("Commentary"), items)
-        end
-        populate = function()
-            local items = {{label=T("Favorites"), run=manage}}
+        local Store = require("domain.commentary_store")
+        local page = N.menu(T("Commentary"),subject(ref),{},3)
+        local function populate()
+            ctx.budget:extend()
+            local favorites = ctx.state.favoriteCommentaries or {}
+            local selected = ctx.state.commentary or "tsk"
+            local items = {
+                {label=T("Downloads"),run=function() openDownloads(ctx,modules) end},
+                {label=T("Favorites"),run=function() openDownloads(ctx,modules,true) end}
+            }
             local function rank(module)
                 if favorites[module.id] then return 1 end
                 return module.id == selected and 2 or 3
@@ -164,16 +176,21 @@ function M.comment(ctx, ref, preview)
             for group=1,3 do
                 for _, module in ipairs(modules) do
                     if rank(module) == group then
+                        local saved = Store.status(ctx,module.id)
+                        local detail = module.language .. " • " .. module.id
+                        if saved and saved.complete then detail = T("Available offline") .. " • " .. detail end
                         items[#items+1] = {label=(group == 1 and "★  " or "") .. module.name,
-                            detail=module.language .. " • " .. module.id,
-                            run=function() comment(ctx, ref, module, preview) end}
+                            detail=detail,run=function() comment(ctx,ref,module,preview) end}
                     end
                 end
             end
             page.items = items
-            page.index = #items > 1 and 2 or 1
         end
-        page = N.menu(T("Commentary"), subject(ref), {})
+        page.onReturn = function()
+            if page.index > 2 then return end
+            if page.index == 2 then page.index = 3 end
+            populate()
+        end
         populate()
     end, S.cancel)
 end
