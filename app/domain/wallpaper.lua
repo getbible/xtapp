@@ -1,5 +1,6 @@
 -- Shared by the system lock screen and its in-app preview.
 local Daily = require("domain.daily")
+local Edition = require("domain.edition")
 local I = require("domain.i18n")
 local Wallpaper = {}
 local pictures = {"galilee", "bethlehem", "olives"}
@@ -18,13 +19,13 @@ local function valid(text, reference)
 end
 
 function Wallpaper.read(ctx)
-    local favorite = ctx.state.favorite
-    if ctx.state.sleepMode == "favorite" and type(favorite) == "table"
+    local favorite = Edition.favorite(ctx.state)
+    if ctx.state.sleepMode == "favorite" and favorite
         and valid(favorite.text, favorite.reference) then
         -- A saved selection is independent of the date and of the daily cache.
         return {text = favorite.text, reference = favorite.reference, tr = favorite.tr, favorite = true}
     end
-    local tr = ctx.state.translation or "kjv"
+    local tr = Edition.selected(ctx.state)
     local entry = Daily.saved(ctx, tr) or ctx.state.daily
     -- Legacy state without a translation was always KJV.
     if type(entry) == "table" and (entry.tr or "kjv") == tr
@@ -105,14 +106,14 @@ function Wallpaper.draw(ctx, g, verse)
     if compose(ctx, g, width, bottom, verse) then return end
     if valid(verse.firstText, verse.firstReference) and verse.firstText ~= verse.text
         and compose(ctx, g, width, bottom, verse, true) then return end
-    local tr = verse.tr or ctx.state.translation or "kjv"
+    local tr = verse.tr or Edition.selected(ctx.state)
     if tr == "kjv" and not verse.favorite then
         local fallback = starter(ctx)
         if fallback then compose(ctx, g, width, bottom, fallback) end
         return
     end
     -- A missing or unrenderable passage must never silently change editions.
-    I.select(ctx, ctx.state.translation or "kjv")
+    I.select(ctx, Edition.selected(ctx.state))
     compose(ctx, g, width, bottom, {
         tr = tr,
         text = I.t(verse.favorite and "The passage could not be loaded." or "Today’s Scripture could not be loaded."),
