@@ -32,7 +32,9 @@ local function press(key)
 end
 local function about()
     press("back")
-    for _=2,12 do press("down") end
+    for _=2,9 do press("down") end
+    press("ok")
+    for _=2,6 do press("down") end
     return press("ok")
 end
 
@@ -40,16 +42,17 @@ ctx.state.offline = true
 on_load(ctx)
 render()
 local text = about()
-assert(text:find("CrossWire Bible Society",1,true) and text:find("SWORD front end",1,true))
+assert(text:find("CrossWire Bible Society",1,true) and text:find("CrossWire SWORD module",1,true))
 assert(text:find("every Bible translation",1,true))
 assert(not text:find("John 3") and not text:find("GPL") and not text:find("getbible/app"))
 local urls = {
     "https://getbible.net/",
+    "https://getbible.net/project/builders/",
+    "https://wiki.crosswire.org/Frontends:getBible",
     "https://git.vdm.dev/getBible/support",
     "https://github.com/getbible/xtapp",
     "https://github.com/getbible/xtapp?tab=Apache-2.0-1-ov-file",
-    "https://truechristian.church/",
-    "https://wiki.crosswire.org/Frontends:getBible"
+    "https://truechristian.church/"
 }
 for i,url in ipairs(urls) do
     if i > 1 then press("down") end
@@ -61,7 +64,8 @@ for i,url in ipairs(urls) do
     press("back")
     assert(not code)
 end
-press("down")
+press("back")
+press("up")
 assert(press("ok"):find("Select a verse",1,true))
 press("back")
 press("back")
@@ -77,13 +81,56 @@ for tr,lang in pairs(ctx.json:decode(ctx.package:read("languages.json"))) do
         for _, wh in ipairs({{480,800},{800,480},{552,768},{768,552},{758,1024},{1024,758}}) do
             ctx.screen.width,ctx.screen.height = wh[1],wh[2]
             local visible = render()
-            assert(visible:find(T("The CrossWire Bible Society lists getBible as a SWORD front end."),1,true),lang)
-            assert(visible:find(T("getBible keeps every Bible translation in sync with its CrossWire module."),1,true),lang)
+            assert(visible:find(T("Each translation has its own distribution terms."),1,true),lang)
+            assert(visible:find(T("The getBible builders keep every Bible translation in sync with its CrossWire SWORD module."),1,true),lang)
             assert(visible:find("https://getbible.net/",1,true))
         end
+        press("back")
         press("back")
         press("back")
     end
 end
 assert(ctx.requests == 0)
 print("About, offline links, rotation and CrossWire attribution passed")
+
+-- Only a selected translation's details may request its distribution notice.
+-- A missing license field does not hide the original module attribution.
+ctx.state.offline = false
+local root = "https://api.getbible.net/v2/"
+ctx.responses[root.."translations.txt"] = "#\tlanguage\ttranslation\tabbreviation\tsha\n" ..
+    "1\tEnglish\tEdition A\talpha\taaaa\n2\tEnglish\tEdition B\tbeta\tbbbb\n"
+ctx.responses[root.."alpha.json"] = {ok=true,status=200,err="limit_exceeded"}
+ctx.responses[root.."translations.json"] = [[{
+    "alpha":{"abbreviation":"alpha","distribution_license":"","distribution_version":"2.0",
+        "distribution_about":"Credit A\\par Terms A","distribution_source":"Source A"},
+    "beta":{"abbreviation":"beta","distribution_license":"Terms B"}}]]
+local function row(n)
+    for i=2,n do press("down") end
+    press("ok")
+    ctx:drain()
+    return render()
+end
+on_load(ctx)
+ctx:drain()
+render()
+press("back")
+row(3)
+assert(row(2):find("Translation details") and ctx.requests == 1)
+local notice = row(3)
+assert(notice:find("Credit A\nTerms A",1,true) and notice:find("License not specified",1,true))
+assert(notice:find("Source A",1,true) and not notice:find("Terms B",1,true))
+assert(ctx.requests == 3 and ctx.urls[2] == root.."alpha.json")
+ctx.state.offline = true
+press("back")
+assert(row(1):find("Credit A",1,true) and ctx.requests == 3)
+ctx,g = Support.new()
+ctx.state.offline = true
+on_load(ctx)
+render()
+press("back")
+row(3)
+row(2)
+local bundled = row(3)
+assert(bundled:find("King James Version",1,true) and bundled:find("GPL",1,true))
+assert(ctx.requests == 0)
+print("Per-edition rights, missing terms and offline starter notice passed")

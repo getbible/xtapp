@@ -1,13 +1,13 @@
--- A tiny v3 Bible with both bulk and chapter endpoints. Record the actual
+-- A tiny v2 Bible with both bulk and chapter endpoints. Record the actual
 -- request order, including RANGE, so an unnecessary transfer fails the test.
 package.path = "app/?.lua;" .. package.path
 local Support = require("tests.support")
 local Bible = require("domain.bible")
 local Jobs = require("domain.jobs")
-local root = "https://api.getbible.net/v3/"
-local fresh = "translations ab/books "
-local first = [[{"chapter":1,"name":"Leviticus 1","editorial":[{"type":"paragraph","start":1}],
-    "verses":[{"chapter":1,"verse":1,"text":"First.","tokens":[{"lemma":{"strong":["H03068"]}}]}]}]]
+local root = "https://api.getbible.net/v2/"
+local fresh = "translations.txt ab/books "
+local first = [[{"chapter":1,"name":"Leviticus 1",
+    "verses":[{"chapter":1,"verse":1,"name":"Leviticus 1:1","text":"First."}]}]]
 local second = [[{"chapter":2,"name":"Leviticus 2","verses":[{"chapter":2,"verse":1,"text":"Second."}]}]]
 local third = [[{"chapter":1,"name":"Numbers 1","verses":[{"chapter":1,"verse":1,"text":"Third."}]}]]
 local lev = '{"nr":3,"name":"Leviticus","chapters":[' .. first .. ',' .. second .. ']}'
@@ -23,7 +23,7 @@ local function host()
     local ctx = Support.new()
     ctx.route = {}
     ctx.replies = {
-        translations = [[{"ab":{"abbreviation":"ab","translation":"Sample","language":"English"}}]],
+        ["translations.txt"] = "abbreviation\ttranslation\tlanguage\tsha\nab\tSample\tEnglish\tabc123\n",
         ["ab/books"] = [[{"3":{"nr":3,"name":"Leviticus","abbreviation":"ab"},
             "4":{"nr":4,"name":"Numbers","abbreviation":"ab"}}]],
         -- Larger than the in-memory HTTP body limit. Both books must survive.
@@ -37,8 +37,8 @@ local function host()
     }
     local request = ctx.net.request
     function ctx.net:request(opts, receive)
-        assert(opts.url:sub(1, #root) == root and opts.url:sub(-5) == ".json")
-        local path = opts.url:sub(#root + 1, -6)
+        assert(opts.url:sub(1, #root) == root)
+        local path = opts.url:sub(#root + 1):gsub("%.json$", "")
         local key = opts.headers and opts.headers.Range == "bytes=0-0" and "RANGE " .. path or path
         ctx.route[#ctx.route + 1] = key
         local reply = ctx.replies[key] or ctx.replies[path]
@@ -79,9 +79,7 @@ local function offline(ctx, total)
                 assert(chapterInfo.id == i)
                 Bible.verses(ctx, "ab", book, i, true, function(rows, why, localCopy)
                     assert(localCopy and rows[1].text == expected[i], why)
-                    if book == "3" and i == 1 then
-                        assert(rows[1].paragraph and rows[1].strongs[1] == "H03068")
-                    end
+                    assert(rows[1].id == 1 and not rows[1].name and not rows[1].strongs)
                     seen = seen + 1
                 end)
             end

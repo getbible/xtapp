@@ -25,11 +25,11 @@ local function begin(ctx, offline, cb)
     return op
 end
 
-local function finish(op, result, err, cached)
+local function finish(op, result, err, cached, refs)
     if op ~= active then return end
     active = nil
     if op.temporary then op.ctx.files:remove(TEMP) end
-    op.cb(result, err, cached or false)
+    op.cb(result, err, cached or false, refs)
 end
 
 local function later(op, delay, run)
@@ -119,7 +119,7 @@ end
 
 -- A bounded ring. Check the full key inside the slot too, as power may have
 -- been lost between replacing that file and committing the updated index.
-local function lookupCache(op, key)
+local function lookupCache(op, key, commentary)
     local storage = op.ctx.storage
     local index = decode(op.ctx, storage:read(CACHE .. "index")) or {}
     if type(index.keys) ~= "table" or #index.keys > SLOTS
@@ -129,10 +129,23 @@ local function lookupCache(op, key)
     for i, stored in ipairs(index.keys) do
         if stored == key then
             local slot = storage:read(CACHE .. i)
-            if slot and slot:sub(1, #key + 1) == key .. "\n" and #slot > #key + 1 then
-                finish(op, slot:sub(#key + 2), nil, true)
-                return true
+            if slot and slot:sub(1, #key) == key and #slot > #key + 1 then
+                -- Only commentaries have a JSON reference list after the key.
+                -- Old text-only slots remain readable offline and refresh in place.
+                local marker = slot:sub(#key + 1, #key + 1)
+                if commentary and marker == "\t" then
+                    local stop = slot:find("\n", #key + 2, true)
+                    local refs = stop and decode(op.ctx, slot:sub(#key + 2, stop - 1))
+                    if refs and stop < #slot then
+                        finish(op, slot:sub(stop + 1), nil, true, refs)
+                        return true
+                    end
+                elseif marker == "\n" and (not commentary or op.offline or not op.ctx.net) then
+                    finish(op, slot:sub(#key + 2), nil, true, commentary and {} or nil)
+                    return true
+                end
             end
+            op.replace = i
         end
     end
     if op.offline then
@@ -143,22 +156,23 @@ local function lookupCache(op, key)
     return false
 end
 
-local function saveAnswer(op, answer)
+local function saveAnswer(op, answer, refs)
     local ctx, index = op.ctx, op.index
-    local i = index.next
+    local i = op.replace or index.next
     index.keys[i] = op.key
-    index.next = i % SLOTS + 1
+    if not op.replace then index.next = i % SLOTS + 1 end
     local packed = ctx.json:encode(index)
+    local links = refs and ctx.json:encode(refs)
     local warning
-    if not packed or not ctx.storage:write(CACHE .. i, op.key .. "\n" .. answer)
+    if not packed or (refs and not links)
+        or not ctx.storage:write(CACHE .. i, op.key .. (links and "\t" .. links or "") .. "\n" .. answer)
         or not ctx.storage:write(CACHE .. "index", packed) then
         warning = "Cannot save this entry for offline use."
     end
-    finish(op, answer, warning)
+    finish(op, answer, warning, false, refs)
 end
 
--- The shared JSON reader yields before each new 32 KiB block. Skip large
--- reference and backlink arrays without ever constructing their Lua tables.
+-- The shared JSON reader yields before each new 32 KiB block.
 local function scan(op, filename, fields, entries, complete)
     local ctx = op.ctx
     local function parse()
@@ -168,7 +182,7 @@ local function scan(op, filename, fields, entries, complete)
         local data = {}
         object(function(key)
             if key == "entries" and entries then
-                entries(object, array, value)
+                entries(object, array, value, peek)
                 data.entries = true
             elseif fields[key] then
                 data[key] = value()
@@ -277,6 +291,36 @@ function Study.lookup(ctx, module, query, offline, cb)
     request(op, DICTIONARIES .. module .. "/index.json", filename, search)
 end
 
+-- The printed text may combine several citations. Each structured "ref"
+-- labels one target, with the opening verse given separately for ranges.
+local function target(row)
+    if type(row) ~= "table" then return end
+    local book, ch, v = tostring(row.book), row.chapter, row.verse
+    if #book > 10 or not book:match("^[1-9]%d*$")
+        or math.type(ch) ~= "integer" or ch <= 0
+        or math.type(v) ~= "integer" or v <= 0 then return end
+    local label = row.ref
+    if type(label) ~= "string" or not label:find("%S") or #label > 256 or label:find("%c") then
+        label = "#" .. book .. " " .. ch .. ":" .. v
+    end
+    local ref = {book=book, ch=ch, v=v, label=label}
+    if type(row.verses) == "table" then
+        -- A citation may skip verses. Preserve its explicit set, never
+        -- expanding an apparent range from its first and last numbers.
+        local numbers, seen = {v}, {[v]=true}
+        for _, n in ipairs(row.verses) do
+            if math.type(n) == "integer" and n > 0 and not seen[n] then
+                numbers[#numbers + 1], seen[n] = n, true
+            end
+        end
+        if #numbers > 1 then
+            table.sort(numbers)
+            ref.verses = numbers
+        end
+    end
+    return ref
+end
+
 function Study.comment(ctx, module, book, chapter, verse, offline, cb)
     local op = begin(ctx, offline, cb)
     book = tostring(book)
@@ -285,27 +329,50 @@ function Study.comment(ctx, module, book, chapter, verse, offline, cb)
         return finish(op, nil, "Invalid commentary reference.")
     end
     local path = module .. "/" .. book .. "/" .. chapter
-    if lookupCache(op, "c/" .. path .. "/" .. verse) then return end
+    if lookupCache(op, "c/" .. path .. "/" .. verse, true) then return end
     local answers, size = {}, 0
+    local refs, seen = {}, {}
     local metadata = {schema = true, commentary = true, book = true, chapter = true}
     local fields = {book = true, chapter = true, verse = true, verses = true, text = true}
-    local function entries(object, array, value)
+    local function covers(entry)
+        if entry.verse == verse then return true end
+        if type(entry.verses) == "table" then
+            for _, n in ipairs(entry.verses) do
+                if n == verse then return true end
+            end
+        end
+        return false
+    end
+    local function entries(object, array, value, peek)
         array(function()
-            local entry = {}
+            local entry, links = {}, {}
             object(function(key)
-                if fields[key] then entry[key] = value() else value(true) end
+                if fields[key] then entry[key] = value()
+                elseif key == "references" and peek() == "[" then
+                    -- Skip a known miss in one pass. The optional "verses"
+                    -- can follow "references", so otherwise defer decoding
+                    -- until we have checked the complete entry.
+                    if entry.verse and entry.verses and not covers(entry) then return value(true) end
+                    array(function(raw) links[#links + 1] = raw end, true)
+                else value(true) end
             end)
             if tostring(entry.book) ~= book or entry.chapter ~= chapter
                 or type(entry.text) ~= "string" then error("Invalid commentary entry", 0) end
-            local match = entry.verse == verse
-            if type(entry.verses) == "table" then
-                for _, n in ipairs(entry.verses) do
-                    if n == verse then match = true break end
+            if covers(entry) and entry.text:find("%S") then
+                if answers[#answers] ~= entry.text then
+                    size = size + #entry.text
+                    if size <= MAX_TEXT then answers[#answers + 1] = entry.text end
                 end
-            end
-            if match and entry.text:find("%S") and answers[#answers] ~= entry.text then
-                size = size + #entry.text
-                if size <= MAX_TEXT then answers[#answers + 1] = entry.text end
+                for _, raw in ipairs(links) do
+                    local ref = target(decode(ctx, raw))
+                    if ref then
+                        local verses = ref.verses and table.concat(ref.verses, ",") or ref.v
+                        local id = ref.book .. "/" .. ref.ch .. "/" .. verses
+                        if not seen[id] then
+                            seen[id], refs[#refs + 1] = true, ref
+                        end
+                    end
+                end
             end
         end, "manual")
     end
@@ -317,7 +384,7 @@ function Study.comment(ctx, module, book, chapter, verse, offline, cb)
             end
             if size > MAX_TEXT then return finish(op, nil, "Commentary exceeds the device limit.") end
             if #answers == 0 then return finish(op, nil, "No commentary for this verse.") end
-            saveAnswer(op, table.concat(answers, "\n\n"))
+            saveAnswer(op, table.concat(answers, "\n\n"), refs)
         end)
     end)
 end

@@ -1,6 +1,5 @@
--- Read getBible v3 objects from a saved response. Chapter indexes can be
--- hundreds of KB of editorial material, and the host truncates HTTP bodies.
--- Decode one map entry or verse at a time, skipping unused nested values.
+-- Read getBible v2 objects directly from a saved response, avoiding the HTTP
+-- body limit. Decode one map entry or verse at a time, ignoring unused fields.
 local M = {}
 local CHUNK = 32768
 local MAX_ROWS = 2048
@@ -118,58 +117,11 @@ local function text(s)
     return type(s) == "string" and s ~= "" and utf8.len(s)
 end
 
-local function verse(record)
-    valid(math.type(record.verse) == "integer" and record.verse > 0 and text(record.text))
-    local item = {id = record.verse, text = record.text}
-    if record.paragraph == true then item.paragraph = true end
-    local codes, seen = {}, {}
-    valid(record.tokens == nil or type(record.tokens) == "table")
-    for _, token in ipairs(record.tokens or {}) do
-        valid(type(token) == "table")
-        local lemma = token.lemma
-        valid(lemma == nil or (type(lemma) == "table" and
-            (lemma.strong == nil or type(lemma.strong) == "table")))
-        for _, code in ipairs(lemma and lemma.strong or {}) do
-            if type(code) == "string" and code:match("^[GH]%d+$") and not seen[code] then
-                codes[#codes + 1], seen[code] = code, true
-            end
-        end
-    end
-    if #codes > 0 then item.strongs = codes end
-    return item
-end
-
--- A source introduction has no standalone chapter endpoint. Only check for
--- content here; its nested titles and notes are not Scripture verses.
-local function introduction(peek, array, value)
-    local present = false
-    array(function()
-        valid(peek() == "{")
-        present = true
-        value(true)
-    end, "manual")
-    return present
-end
-
--- Both standalone and nested chapters use the same verse and paragraph
--- conversion. Defer checking the chapter number until all fields are read:
--- a source may put its verses or editorial entries before the chapter ID.
-local function readChapter(peek, object, array, value, tr, book, chapter)
-    local fields, starts, items, seen = {}, {}, {}, {}
-    local count, source = 0, chapter
-    local function editorial()
-        if peek() ~= "{" then return value(true) end
-        local kind, start
-        object(function(field)
-            if field == "type" then kind = value()
-            elseif field == "start" then start = value()
-            else value(true) end
-        end)
-        if kind == "paragraph" and math.type(start) == "integer" and start > 0
-            and not starts[start] and count < MAX_ROWS then
-            starts[start], count = true, count + 1
-        end
-    end
+-- Standalone chapters carry the book and translation IDs. In a bulk response
+-- the enclosing book supplies both. Verses may precede the chapter number.
+local function readChapter(object, array, value, tr, book, chapter)
+    local fields, items, seen = {}, {}, {}
+    local source = chapter
     object(function(key)
         if key == "verses" then
             valid(not fields.verses)
@@ -180,17 +132,14 @@ local function readChapter(peek, object, array, value, tr, book, chapter)
                     valid(math.type(record.chapter) == "integer" and (not source or record.chapter == source))
                     source = record.chapter
                 end
-                local item = verse(record)
-                valid(not seen[item.id] and #items < MAX_ROWS)
-                seen[item.id], items[#items + 1] = true, item
+                local id = record.verse
+                valid(math.type(id) == "integer" and id > 0 and text(record.text))
+                valid(not seen[id] and #items < MAX_ROWS)
+                seen[id], items[#items + 1] = true, {id = id, text = record.text}
             end)
-        elseif key == "editorial" and peek() == "[" then
-            array(editorial, "manual")
         elseif key == "abbreviation" or key == "book_nr" or key == "book_name" or key == "chapter" then
             valid(fields[key] == nil)
             fields[key] = value()
-        elseif key == "titles" or key == "introduction" then
-            fields.intro = introduction(peek, array, value) or fields.intro
         else
             value(true)
         end
@@ -199,12 +148,9 @@ local function readChapter(peek, object, array, value, tr, book, chapter)
     valid(math.type(id) == "integer" and id > 0 and (not source or id == source))
     if chapter or fields.abbreviation ~= nil then valid(fields.abbreviation == tr) end
     if chapter or fields.book_nr ~= nil then valid(tostring(fields.book_nr) == book) end
-    valid(fields.verses and (#items > 0 or (not chapter and fields.intro)))
-    for _, item in ipairs(items) do
-        if starts[item.id] then item.paragraph = true end
-    end
+    valid(#items > 0)
     -- Direct search hits may be saved before downloading a book index.
-    if items[1] and text(fields.book_name) then items[1].bookName = fields.book_name end
+    if text(fields.book_name) then items[1].bookName = fields.book_name end
     return items, id
 end
 
@@ -221,18 +167,13 @@ function M.bulk(ctx, path, size, tr, books, whole, onChapter, onBook)
     end
 
     local function readBook()
-        local id, identified, hasChapters, intro
-        local chapters, seen, entries = {}, {}, 0
+        local id, identified, hasChapters
+        local chapters, seen = {}, {}
         local function readOne()
-            entries = entries + 1
-            valid(entries <= MAX_ROWS)
-            local rows, ch = readChapter(peek, object, array, value, tr, id)
+            valid(#chapters < MAX_ROWS)
+            local rows, ch = readChapter(object, array, value, tr, id)
             valid(not seen[ch])
             seen[ch] = true
-            if #rows == 0 then
-                intro = true
-                return
-            end
             chapters[#chapters + 1] = {id = ch}
             rows[1].bookName = expected[id].name
             onChapter(id, ch, rows)
@@ -251,13 +192,11 @@ function M.bulk(ctx, path, size, tr, books, whole, onChapter, onBook)
                 valid(id and (whole or identified) and not hasChapters)
                 hasChapters = true
                 array(readOne, "manual")
-            elseif key == "titles" or key == "introduction" then
-                intro = introduction(peek, array, value) or intro
             else
                 value(true)
             end
         end)
-        valid(hasChapters and (#chapters > 0 or intro))
+        valid(#chapters > 0)
         if not whole then valid(not peek()) end
         expected[id] = nil
         table.sort(chapters, function(a, b) return a.id < b.id end)
@@ -295,9 +234,9 @@ function M.parse(ctx, path, size, tr, book, chapter)
     end
 
     if chapter then
-        items = readChapter(peek, object, array, value, tr, book, chapter)
+        items = readChapter(object, array, value, tr, book, chapter)
     elseif book then
-        -- Some source books have an introduction and no standalone chapters.
+        -- An empty chapter index can arrive as either [] or {}.
         if peek() == "[" then
             array(function() error(INVALID, 0) end)
         else
@@ -316,7 +255,7 @@ function M.parse(ctx, path, size, tr, book, chapter)
                 add({id = id})
             end)
         end
-    elseif tr then
+    else
         object(function(key)
             local record = value()
             valid(type(record) == "table" and record.abbreviation == tr and text(record.name))
@@ -324,27 +263,9 @@ function M.parse(ctx, path, size, tr, book, chapter)
             add({id = key, name = record.name})
         end)
         valid(#items > 0)
-    else
-        object(function(key)
-            local record = value()
-            valid(type(record) == "table" and record.abbreviation == key and text(record.translation))
-            valid(#key <= 64 and key:match("^[a-z0-9_%-]+$"))
-            add({
-                id = key, name = record.translation,
-                language = text(record.language) and record.language or record.lang or "",
-                lang = text(record.lang) and record.lang or nil,
-                license = text(record.distribution_license) and record.distribution_license or nil
-            })
-        end)
-        valid(#items > 0)
     end
     valid(not peek())
-    if not tr then
-        table.sort(items, function(a, b)
-            if a.language == b.language then return a.name < b.name end
-            return a.language < b.language
-        end)
-    elseif not chapter then
+    if not chapter then
         table.sort(items, function(a, b) return tonumber(a.id) < tonumber(b.id) end)
     end
     return items

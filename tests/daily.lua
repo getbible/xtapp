@@ -4,7 +4,7 @@ local ctx = require("tests.support").new()
 local now = {valid=true, year=2026, month=12, day=25}
 ctx.clock = {now=function() return now end}
 local feed = "https://raw.githubusercontent.com/trueChristian/daily-scripture/refs/heads/master/README.json"
-local api = "https://api.getbible.net/v3/kjv/"
+local api = "https://api.getbible.net/v2/kjv/"
 ctx.responses[feed] = [[{
     "date":"Friday 25-December, 2026", "book":"1 Timothy", "chapter":"1", "verse":"5-6",
     "getbible":"https://getbible.life/kjv/1 Timothy/1/5-6",
@@ -77,7 +77,7 @@ now.valid = false
 assert(not fetch(false))
 now.valid = true
 
--- Cancel once during the feed request and once during the v3 request.
+-- Cancel once during the feed request and once during the v2 request.
 now.day = 27
 ctx.responses[feed] = [[{"date":"2026-12-27","reference":"1 Timothy 2:1"}]]
 local function unexpected() error("Cancelled daily request returned") end
@@ -93,7 +93,7 @@ assert(not daily.saved(ctx))
 
 -- A fresh installation in another language needs the English catalogue to
 -- map the feed's name but must never download the English chapter.
-local aov = "https://api.getbible.net/v3/aov/"
+local aov = "https://api.getbible.net/v2/aov/"
 local responses = ctx.responses
 ctx = require("tests.support").new()
 ctx.clock.now = function() return now end

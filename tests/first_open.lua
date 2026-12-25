@@ -4,7 +4,7 @@ local Support = require("tests.support")
 dofile("app/index.lua")
 
 local feed = "https://raw.githubusercontent.com/trueChristian/daily-scripture/refs/heads/master/README.json"
-local api = "https://api.getbible.net/v3/kjv/"
+local api = "https://api.getbible.net/v2/kjv/"
 local today = {valid=true, year=2026, month=12, day=25}
 local ctx, g
 local function fresh()
@@ -29,7 +29,10 @@ end
 
 local function sleepMenu()
     press("back", "Books and chapters")
-    for _=1,10 do press("down") end
+    for _=1,8 do press("down") end
+    press("ok", "Settings")
+    press("down")
+    press("down")
     return press("ok", "Preview")
 end
 
@@ -153,6 +156,7 @@ ctx.state.offline = true
 local old = press("ok","New day.")
 assert(old:find("2026-12-26",1,true) and not old:find("2026-12-27",1,true))
 assert(ctx.requests == 6)
+press("back")
 press("back")
 press("back")
 press("back")

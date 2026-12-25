@@ -2,15 +2,32 @@
 -- 512-file app limit. Append the index entry last. A cancelled download or
 -- an interrupted append can leave unused bytes, never a partial chapter.
 local decode = require("domain.bible_json")
+local catalogue = require("domain.catalogue")
+local valid = catalogue.valid
 local B = {}
-local ROOT = "https://api.getbible.net/v3/"
-local TEMP = "gb-v3-download.tmp"
-local CATALOG = "gb-v3-catalog.json"
+local ROOT = "https://api.getbible.net/v2/"
+local TEMP = "gb-v2-download.tmp"
+local CATALOG = "gb-v2-catalog.json"
 local MAX_RECORD = 262144
-local current, pending
+local current, pending, editions
 
-local function valid(tr)
-    return type(tr) == "string" and #tr <= 64 and tr:match("^[a-z0-9_%-]+$")
+local function now(ctx)
+    local clock = ctx.clock and ctx.clock:now()
+    if clock and clock.valid then return clock.epoch_sec end
+end
+
+local function remember(ctx, rows, checked)
+    editions = {files=ctx.files, rows=rows, checked=tonumber(checked), sha={}}
+    for _, row in ipairs(rows or {}) do editions.sha[row.id] = row.sha end
+end
+
+local function revision(store)
+    return editions and editions.files == store.files and editions.sha[store.tr] or nil
+end
+
+local function stale(store, key)
+    local entry, sha = store.entries[key], revision(store)
+    return entry and sha and entry[4] ~= sha
 end
 
 local function read(files, name, start, size)
@@ -26,9 +43,11 @@ local function read(files, name, start, size)
     return table.concat(parts)
 end
 
-local function index(ctx, tr)
-    if current and current.tr == tr and current.files == ctx.files then return current end
-    local base = "gb-v3-" .. tr
+-- A v3 preview index is a read-only fallback for offline access. Keep it
+-- separate so no v2 writes or download counts ever use the old namespace.
+local function index(ctx, tr, legacy)
+    local base = (legacy and "gb-v3-" or "gb-v2-") .. tr
+    if current and current.index == base .. ".idx" and current.files == ctx.files then return current end
     local store = {tr = tr, files = ctx.files, data = base .. ".dat", index = base .. ".idx",
                    entries = {}, count = 0}
     local size, err = ctx.files:size(store.index)
@@ -37,13 +56,18 @@ local function index(ctx, tr)
         local bytes = ctx.files:size(store.data)
         local raw = read(ctx.files, store.index, 0, size)
         if not raw or not bytes then return nil, "Cannot read Bible index" end
-        for key, offset, length, hash in raw:gmatch("\n([bcv%d.]+) (%d+) (%d+) (%-?%d+)!") do
+        -- A revision marker applies only to complete records following it.
+        -- Store the 40 hex digits once per revision, not once per chapter.
+        for line in raw:gmatch("\n([^\n!]+)!") do
+            local marker = line:match("^@(%x*)$")
+            if marker then store.revision = marker ~= "" and marker or nil end
+            local key, offset, length, hash = line:match("^([bcv%d.]+) (%d+) (%d+) (%-?%d+)$")
             local start, n = tonumber(offset), tonumber(length)
-            if start <= bytes and n <= bytes - start and n <= MAX_RECORD then
+            if key and start <= bytes and n <= bytes - start and n <= MAX_RECORD then
                 if key:sub(1, 1) == "v" and not store.entries[key] then
                     store.count = store.count + 1
                 end
-                store.entries[key] = {start, n, tonumber(hash)}
+                store.entries[key] = {start, n, tonumber(hash), store.revision}
             end
         end
     end
@@ -61,27 +85,40 @@ local function checksum(ctx, bytes)
 end
 
 local function save(ctx, store, key, items)
-    local bytes, err = ctx.json:encode(items)
+    local checked = not store and tostring(now(ctx) or 0)
+    local bytes, err = ctx.json:encode(store and items or {rows=items, checked=checked})
     if not bytes then return nil, err end
-    if not store then return ctx.files:write(CATALOG, bytes) end
+    if not store then
+        local ok, why = ctx.files:write(CATALOG, bytes)
+        if ok then remember(ctx, items, checked) end
+        return ok, why
+    end
     local offset, why = ctx.files:size(store.data)
     if not offset and why and why ~= "not_found" then return nil, why end
     offset = offset or 0
-    local hash = checksum(ctx, bytes)
+    local hash, sha = checksum(ctx, bytes), revision(store)
+    local old = store.entries[key]
+    local reuse = old and old[2] == #bytes and old[3] == hash
+        and read(ctx.files, store.data, old[1], old[2]) == bytes
+    if reuse then offset = old[1] end
     local line = "\n" .. key .. " " .. offset .. " " .. #bytes .. " " .. hash .. "!"
+    if sha ~= store.revision then line = "\n@" .. (sha or "") .. "!" .. line end
     if (ctx.files:size(store.index) or 0) + #line > MAX_RECORD then
         return nil, "Bible index full"
     end
-    local ok, failure = ctx.files:append(store.data, bytes)
-    if not ok then return nil, failure end
-    ok, failure = ctx.files:append(store.index, line)
+    if not reuse then
+        local ok, failure = ctx.files:append(store.data, bytes)
+        if not ok then return nil, failure end
+    end
+    local ok, failure = ctx.files:append(store.index, line)
     if not ok then return nil, failure end
     if key:sub(1, 1) == "v" and not store.entries[key] then store.count = store.count + 1 end
-    store.entries[key] = {offset, #bytes, hash}
+    store.entries[key] = {offset, #bytes, hash, sha}
+    store.revision = sha
     return true
 end
 
-local function load(ctx, store, key)
+local function load(ctx, store, key, legacy)
     local bytes
     if store then
         local entry = store.entries[key]
@@ -89,17 +126,25 @@ local function load(ctx, store, key)
         bytes = read(ctx.files, store.data, entry[1], entry[2])
         if not bytes or checksum(ctx, bytes) ~= entry[3] then return nil end
     else
-        bytes = read(ctx.files, CATALOG, 0, ctx.files:size(CATALOG))
+        local file = legacy and "gb-v3-catalog.json" or CATALOG
+        bytes = read(ctx.files, file, 0, ctx.files:size(file))
     end
     if not bytes then return nil end
-    local items = ctx.json:decode(bytes)
+    local items, checked = ctx.json:decode(bytes), nil
+    if not store and type(items) == "table" and items.rows then
+        checked, items = items.checked, items.rows
+    end
     if type(items) ~= "table" or (#items == 0 and key:sub(1, 1) ~= "c") then return nil end
     for _, item in ipairs(items) do
         if type(item) ~= "table" or not item.id then return nil end
-        if not store and (not valid(item.id) or type(item.language) ~= "string"
-            or type(item.name) ~= "string") then return nil end
+        if not store then
+            if not valid(item.id) or type(item.language) ~= "string"
+                or type(item.name) ~= "string" or (item.sha and
+                (type(item.sha) ~= "string" or not item.sha:match("^%x+$"))) then return nil end
+            item.license = nil
+        end
     end
-    return items
+    return items, checked
 end
 
 function B.cancel()
@@ -120,13 +165,13 @@ local function import(ctx, store, bulk, size)
     end
     local function chapter(id, ch, rows)
         local k = recordKey(id, ch)
-        if not load(ctx, store, k) then put(k, rows) end
+        if stale(store, k) or not load(ctx, store, k) then put(k, rows) end
         bulk.progress(id, ch)
     end
     local function book(id, chapters)
         local k = recordKey(id)
         local cached = load(ctx, store, k)
-        if cached and #cached == #chapters then
+        if cached and not stale(store, k) and #cached == #chapters then
             local same = true
             for i, row in ipairs(cached) do
                 if row.id ~= chapters[i].id then same = false; break end
@@ -140,7 +185,7 @@ end
 
 -- The host allows one request at a time. A saved 2xx reply with io_error
 -- means a card write failed. Retrying the network cannot fix that condition.
-local function transfer(ctx, path, probe, parse, callback)
+local function transfer(ctx, path, range, parse, callback, revalidate)
     local op = {files = ctx.files}
     pending = op
     local function finish(items, err, fallback)
@@ -160,18 +205,19 @@ local function transfer(ctx, path, probe, parse, callback)
         if pending ~= op then return end
         op.job, op.saved = nil, response.saved
         local status = response.status or 0
-        if probe then
+        if range == catalogue.range then return finish(parse(response)) end
+        if range then
             -- The API can omit Content-Length on HEAD. Ask for just one byte
             -- and use the size of the complete uncompressed representation.
             local headers = response.headers or {}
-            local range = headers["content-range"] or ""
-            local bytes = tonumber(range:match("^bytes 0%-0/(%d+)$") or "")
+            local contentRange = headers["content-range"] or ""
+            local bytes = tonumber(contentRange:match("^bytes 0%-0/(%d+)$") or "")
             local encoding = headers["content-encoding"]
             if not response.ok or status ~= 206 or not bytes or bytes < 1 or bytes > 8388608
                 or (encoding and encoding ~= "identity") then
                 return finish(nil, "Use book downloads", true)
             end
-            probe = false
+            range = nil
             return later(1, start)
         end
         if not response.ok or status ~= 200 or not response.saved then
@@ -180,7 +226,7 @@ local function transfer(ctx, path, probe, parse, callback)
                 return finish(nil, "Save failed: io_error")
             end
             local transient = reason == "io_error" or reason == "timeout" or status == 429 or status >= 500
-            if transient and failures < 2 and not ctx.lock then
+            if transient and failures < 2 and not ctx.lock and not revalidate then
                 failures = failures + 1
                 return later(750 * failures, start)
             end
@@ -206,9 +252,10 @@ local function transfer(ctx, path, probe, parse, callback)
     end
     start = function(ctx)
         if pending ~= op then return end
-        local options = {url = ROOT .. path .. ".json", timeout_ms = 60000}
-        if probe then
-            options.headers = {Range="bytes=0-0", ["Accept-Encoding"]="identity"}
+        local options = {url = ROOT .. path, timeout_ms = revalidate and 8000 or 60000}
+        if revalidate then options.headers = {["Cache-Control"]="no-cache"} end
+        if range then
+            options.headers = {Range=range, ["Accept-Encoding"]="identity"}
         else
             options.save = {to = "files", name = TEMP}
         end
@@ -218,7 +265,7 @@ local function transfer(ctx, path, probe, parse, callback)
         elseif err == "busy" and busy < 10 then
             busy = busy + 1
             later(300, start)
-        else finish(nil, err or "Network unavailable", probe) end
+        else finish(nil, err or "Network unavailable", range ~= nil) end
     end
     start(ctx)
 end
@@ -233,7 +280,8 @@ function B.bulk(ctx, tr, books, whole, callback, progress)
     if not ctx.net then return callback(nil, "Unavailable offline") end
     local path = whole and tr or tr .. "/" .. books[1].id
     local bulk = {books=books, whole=whole, progress=progress}
-    transfer(ctx, path, whole, function(size) return import(ctx, store, bulk, size) end, callback)
+    transfer(ctx, path .. ".json", whole and "bytes=0-0" or nil,
+        function(size) return import(ctx, store, bulk, size) end, callback)
 end
 
 local function fetch(ctx, tr, book, chapter, offline, callback, refresh)
@@ -242,31 +290,98 @@ local function fetch(ctx, tr, book, chapter, offline, callback, refresh)
         or chapter and not tostring(chapter):match("^[1-9]%d*$") then
         return callback(nil, "Invalid Bible reference", false)
     end
+    if not editions or editions.files ~= ctx.files then
+        remember(ctx, load(ctx, nil, "b"))
+    end
+    -- Only check an existing v2 catalogue on foreground use. A failed check
+    -- leaves its successful timestamp intact and backs off for this session.
+    local time = not offline and ctx.net and not ctx.lock and not refresh and now(ctx)
+    if time and editions.rows and time - (editions.checked or 0) >= 7 * 86400
+        and (not editions.failed or time - editions.failed >= 3600) then
+        return fetch(ctx, nil, nil, nil, false, function(rows, err)
+            if not rows or err then editions.failed = time end
+            if not tr then return callback(editions.rows, nil, editions.failed ~= nil) end
+            fetch(ctx, tr, book, chapter, false, callback)
+        end, true)
+    end
     local store, issue
     if tr then
         store, issue = index(ctx, tr)
         if not store then return callback(nil, issue, false) end
     end
     local key = recordKey(book, chapter)
+    local previous
     if offline or not refresh then
-        local items = load(ctx, store, key)
-        if items then return callback(items, nil, true) end
+        local items = not store and editions.rows or nil
+        if store then items = load(ctx, store, key) end
+        if not items and (offline or not ctx.net) then
+            if not tr then
+                items = load(ctx, nil, key, true)
+            elseif ctx.files:exists("gb-v3-" .. tr .. ".idx") then
+                local previous = index(ctx, tr, true)
+                if previous then items = load(ctx, previous, key) end
+            end
+        end
+        if items then
+            if offline or not ctx.net or ctx.lock or not store or not stale(store, key) then
+                return callback(items, nil, true)
+            end
+            previous = items
+        end
     end
     if offline or not ctx.net then return callback(nil, "Unavailable offline", false) end
 
-    local path = "translations"
-    if tr then path = tr .. "/books" end
-    if book then path = tr .. "/" .. book .. "/" .. (chapter or "chapters") end
-    transfer(ctx, path, false, function(size)
-        local items = decode.parse(ctx, TEMP, size, tr, book, chapter)
+    local path = "translations.txt"
+    if tr then path = tr .. "/books.json" end
+    if book then path = tr .. "/" .. book .. "/" .. (chapter or "chapters") .. ".json" end
+    transfer(ctx, path, nil, function(size)
+        local items
+        if tr then items = decode.parse(ctx, TEMP, size, tr, book, chapter)
+        else items = catalogue.parse(read(ctx.files, TEMP, 0, size)) end
         local stored, why = save(ctx, store, key, items)
         if not stored then return items, "Save failed: " .. tostring(why) end
         return items
-    end, callback)
+    end, function(items, err)
+        if previous and (not items or err) then return callback(previous, nil, true) end
+        callback(items, err, false)
+    end, refresh or previous ~= nil)
 end
 
 function B.translations(ctx, offline, callback, refresh)
     return fetch(ctx, nil, nil, nil, offline, callback, refresh)
+end
+
+local function noticeFile(id)
+    return "gb-v2-notice-" .. id .. ".json"
+end
+
+function B.notice(ctx, t, offline, callback)
+    B.cancel()
+    if type(t) ~= "table" or not valid(t.id) or (t.sha and type(t.sha) ~= "string") then
+        return callback(nil, "Invalid translation", false)
+    end
+    local file = noticeFile(t.id)
+    local bytes = read(ctx.files, file, 0, ctx.files:size(file))
+    local saved = bytes and ctx.json:decode(bytes)
+    if type(saved) == "table" and saved.id == t.id and (not t.sha or saved.sha == t.sha)
+        and type(saved.row) == "table" then return callback(saved.row, nil, true) end
+    if offline or not ctx.net then return callback(nil, "Unavailable offline", false) end
+    local function complete(row, err)
+        if not row then return callback(nil, err, false) end
+        local packed, why = ctx.json:encode({id=t.id, sha=t.sha, row=row})
+        local ok
+        if packed then ok, why = ctx.files:write(file, packed) end
+        if not ok then err = "Save failed: " .. tostring(why) end
+        callback(row, err, false)
+    end
+    transfer(ctx, t.id .. ".json", catalogue.range, function(response)
+        return catalogue.tail(ctx, response)
+    end, function(row, err)
+        if row or err then return complete(row, err) end
+        transfer(ctx, "translations.json", nil, function(size)
+            return catalogue.find(ctx, TEMP, size, t.id)
+        end, complete)
+    end)
 end
 
 function B.books(ctx, tr, offline, callback)
@@ -281,9 +396,10 @@ function B.verses(ctx, tr, book, chapter, offline, callback)
     return fetch(ctx, tr, tostring(book), chapter, offline, callback)
 end
 
-function B.cached(ctx, tr, book, chapter)
+function B.cached(ctx, tr, book, chapter, requireCurrent)
     local store = valid(tr) and index(ctx, tr)
-    return not not (store and store.entries[recordKey(book, chapter)])
+    local key = recordKey(book, chapter)
+    return not not (store and store.entries[key] and (not requireCurrent or not stale(store, key)))
 end
 
 function B.downloaded(ctx, tr)
@@ -319,9 +435,15 @@ function B.remove(ctx, tr)
     if not valid(tr) then return nil, "Invalid translation" end
     B.cancel()
     current = nil
-    local ok, err = ctx.files:remove("gb-v3-" .. tr .. ".idx")
+    local file = noticeFile(tr)
+    if ctx.files:exists(file) then
+        local ok, err = ctx.files:remove(file)
+        if not ok then return nil, err end
+    end
+    local base = "gb-v2-" .. tr
+    local ok, err = ctx.files:remove(base .. ".idx")
     if not ok then return nil, err end
-    return ctx.files:remove("gb-v3-" .. tr .. ".dat")
+    return ctx.files:remove(base .. ".dat")
 end
 
 return B

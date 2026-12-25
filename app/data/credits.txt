@@ -11,35 +11,22 @@ Source code
 https://github.com/getbible/xtapp
 
 The CrossWire Bible Society lists getBible as a SWORD front end.
-getBible keeps every Bible translation in sync with its CrossWire module.
 https://wiki.crosswire.org/Frontends:getBible
 
+The getBible builders keep every Bible translation in sync with its CrossWire SWORD module.
+https://getbible.net/project/builders/
+
+Each translation has its own distribution terms. Choose a Bible under Translations and open Translation details for its license, attribution and source.
+https://getbible.net/api/bible/
+
 Third-party notices
+
+The bundled John 3 excerpt has its own notice in john3-notice.json.
+The public bookmark topics and references come from getBible Bookmarks v1.
+https://getbible.net/api/bookmarks/
 
 getBible.life open Bible mark and slogan supplied by getBible.
 Interface translations adapted from getbible/app.
 Copyright (C) 2026 Llewellyn van der Merwe, Vast Development Method
 GPL-3.0-only
 https://github.com/getbible/app/tree/b1ed703375643c84dcdf840401a75d9cbc55f078
-
-John 3 • King James Version, with Strong’s numbers
-CrossWire Bible Society, KJV2003 version 3.1 • GPL
-https://api.getbible.net/v3/kjv/43/3.json
-https://gitlab.com/crosswire-bible-society/kjv
-
-This is the King James Version of the Holy Bible (also known as the Authorized Version) with embedded Strong's Numbers.  The rights to the base text are held by the Crown of England.
-The Strong's numbers in the OT were obtained from The Bible Foundation: http://www.bf.org.  The NT Strong's data was obtained from The KJV2003 Project at CrossWire: http://www.crosswire.org.  These mechanisms provide a useful means for looking up the exact original language word in a lexicon that is keyed to Strong's numbers.
-
-Special thanks to the volunteers at Bible Foundation for keying the Hebrew/English data and of Project KJV2003 for working toward the completion of synchronizing the English phrases to the Stephanas Textus Receptus, and to Dr. Maurice Robinson for providing the base Greek text with Strong's and Morphology.
-We are also appreciative of formatting markup that was provided by Michael Paul Johnson at http://www.ebible.org.  Their time and generosity to contribute such for the free use of the Body of Christ is a great blessing and this derivitive work could not have been possible without these efforts of so many individuals.
-Version 3.1 incorporates a more recent set of TR data from Dr. Maurice Robinson than was used in all the earlier versions. The TR data was obtained in 2016 from the Greek New Testament sources website
-https://sites.google.com/a/wmail.fi/greeknt/home/greeknt
-This was integrated into the OSIS source files of an intermediate version 2.9a hosted at
-https://www.crosswire.org/~dmsmith/kjv2011/kjv2.9a/
-It is in this spirit that we in turn offer the KJV2003 Project text freely for any purpose.
-Any copyright that might be obtained for this effort is held by CrossWire Bible Society © 2003-2023 and CrossWire Bible Society hereby grants a general public license to use this text for any purpose.
-Inquiries and comments may be directed to:
-
-CrossWire Bible Society
-modules@crosswire.org
-http://www.crosswire.org

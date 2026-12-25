@@ -95,12 +95,10 @@ local function selectRow(n, expected)
     return key("ok", expected)
 end
 local function api(path, value)
-    ctx.responses["https://api.getbible.net/v3/" .. path .. ".json"] = json.encode(value)
+    ctx.responses["https://api.getbible.net/v2/" .. path .. ".json"] = json.encode(value)
 end
-api("translations", {
-    kjv={abbreviation="kjv", translation="King James Version", lang="en", language="English"},
-    aov={abbreviation="aov", translation="Afrikaanse Ou Vertaling", lang="af", language="Afrikaans"},
-})
+ctx.responses["https://api.getbible.net/v2/translations.txt"] = "abbreviation\ttranslation\tlanguage\tsha\n" ..
+    "kjv\tKing James Version\tEnglish\tabc123\naov\tAfrikaanse Ou Vertaling\tAfrikaans\tdef456\n"
 for id, book in pairs({kjv="John", aov="Johannes"}) do
     api(id .. "/books", {["43"]={nr=43, abbreviation=id, name=book}})
     api(id .. "/43/chapters", {["3"]={abbreviation=id, book_nr=43, chapter=3}})
