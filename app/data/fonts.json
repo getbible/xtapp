@@ -1,0 +1,141 @@
+[
+  {
+    "name": "Kosugi-Regular.ttf",
+    "languages": [
+      "ja"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/kosugi/Kosugi-Regular.ttf",
+    "bytes": 2288848,
+    "checksum": "e60c8bd645826f467871957f8da16093dc8996c4b184dbd203ddf148a8466c14"
+  },
+  {
+    "name": "LXGWNeoXiHei.ttf",
+    "languages": [
+      "zh",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/lxgw/LXGWNeoXiHei.ttf",
+    "bytes": 7475784,
+    "checksum": "fc7f76272740efaf5b4c5cec0071ffb0f7bec5fe2ee84dedf74c07e7ad7c76a5"
+  },
+  {
+    "name": "NanumGothic-Regular.ttf",
+    "languages": [
+      "ko"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/nanum/NanumGothic-Regular.ttf",
+    "bytes": 2054744,
+    "checksum": "f672c49687e9ce5745901fd31c98f229f95862b9f00eea9cc8d4b16fecd4ac43"
+  },
+  {
+    "name": "NotoSans-Regular.ttf",
+    "languages": [
+      "af",
+      "br",
+      "cs",
+      "cu",
+      "da",
+      "de",
+      "el",
+      "eo",
+      "es",
+      "et",
+      "eu",
+      "fi",
+      "fr",
+      "grc",
+      "hr",
+      "hu",
+      "it",
+      "la",
+      "lt",
+      "lv",
+      "mg",
+      "mi",
+      "mn",
+      "nb",
+      "nl",
+      "nn",
+      "pl",
+      "pon",
+      "pt",
+      "rmq",
+      "ro",
+      "ru",
+      "sq",
+      "sr",
+      "sv",
+      "tr",
+      "tsg",
+      "uk",
+      "vi"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSans-Regular.ttf",
+    "bytes": 569208,
+    "checksum": "350038a724fe9eac3b47b31c1182974315d7fcca590c6bd8ffcd9efa13af9c01"
+  },
+  {
+    "name": "NotoSansArmenian-Regular.ttf",
+    "languages": [
+      "hy"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSansArmenian-Regular.ttf",
+    "bytes": 30876,
+    "checksum": "a3e1267bc2ce37a143a5857d927fac55f78bb5dfb79f0ca8b151be37c3444ebb"
+  },
+  {
+    "name": "NotoSansCherokee-Regular.ttf",
+    "languages": [
+      "chr"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSansCherokee-Regular.ttf",
+    "bytes": 94600,
+    "checksum": "6082daa0970aaa1dd19829fc55cffeaac08590f9ca40cee0efeee56023141008"
+  },
+  {
+    "name": "NotoSansCoptic-Regular.ttf",
+    "languages": [
+      "cop"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSansCoptic-Regular.ttf",
+    "bytes": 50472,
+    "checksum": "0436901800f618e6c7f9d20b17d3745fac7ccb543e5ba2d8612849621db8ed70"
+  },
+  {
+    "name": "NotoSansGothic-Regular.ttf",
+    "languages": [
+      "got"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSansGothic-Regular.ttf",
+    "bytes": 11668,
+    "checksum": "24c6f4d2698ef5eddd32e2c31cbfa5510b4fe50d6bb59bda4823217e7de02518"
+  },
+  {
+    "name": "NotoSansMalayalam-Regular.ttf",
+    "languages": [
+      "mlf"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSansMalayalam-Regular.ttf",
+    "bytes": 111724,
+    "checksum": "9194535066e5270a3f0403d3ae529b542bf53fb521cd15103d4d9dd1061704dc"
+  },
+  {
+    "name": "NotoSansMyanmar-Regular.ttf",
+    "languages": [
+      "my"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSansMyanmar-Regular.ttf",
+    "bytes": 195408,
+    "checksum": "9a1f644136a800888add7e69a3b0d03c3f9ba859b8b931c1339ee64998137512"
+  },
+  {
+    "name": "NotoSansThai-Regular.ttf",
+    "languages": [
+      "th"
+    ],
+    "url": "https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/noto/NotoSansThai-Regular.ttf",
+    "bytes": 37752,
+    "checksum": "082828942c4ad0cb5591ab2a4723688b6d2a7d007fc16e11441e8cf876672526"
+  }
+]

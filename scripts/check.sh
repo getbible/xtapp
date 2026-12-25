@@ -32,6 +32,10 @@ jq -e '
 icon="assets/$(jq -r .app_icon_s "$manifest").png"
 [[ -s app/lock.lua ]] || fail 'Missing sleep screen entry.'
 cmp -s LICENSE app/data/apache-2.0.txt || fail "Packaged Apache license differs from LICENSE."
+if [[ -f app/data/fonts.json ]]; then
+    (cd fonts && sha256sum --check --quiet SHA256SUMS)
+    node scripts/fonts.mjs --check >/dev/null
+fi
 
 # Package only application files. Exclude test doubles, sessions and local configuration.
 large_icon="assets/$(jq -r .app_icon_l "$manifest").xic"

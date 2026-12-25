@@ -127,7 +127,7 @@ The published hashes identify revisions. A local CRC checks each stored record w
 
 **Settings → Font** shows the current reading font beside **Text size** and opens the device’s font settings. XTApp chooses the first compatible font from the selected Apps font and the reader’s body font. It controls the installed-font list, so GetBible cannot filter that list or pick another file by name.
 
-For Korean, try [Nanum Gothic Regular](https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Regular.ttf). Put the `.ttf` file directly in `fonts/` on the storage card and select it in **Apps → Settings → Font**. In Studio, upload the font in the preview settings. Studio’s default MiSans lacks Hangul. XTApp packages cannot include font files.
+For Korean, open **Menu → Translations → More translations** and select **Korean**. GetBible downloads [Nanum Gothic Regular](https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/nanum/NanumGothic-Regular.ttf) if needed. When prompted, open **Font** and select `NanumGothic-Regular.ttf`. XTApp requires you to confirm the font in its own settings. If Korean already appears in the main list, select it there. Studio’s default MiSans lacks Hangul. To test with a custom font in Studio, upload the same file in the preview settings.
 
 **Menu → Translations** tests representative letters from each edition at the sizes used by the controls, headings and Scripture. Basic Latin can use the built-in system fonts. Other scripts require a matching TrueType font. The check runs locally for both fresh and cached lists. It cannot guarantee every rare character or complex text layout. If a previously selected font becomes unavailable, the reader offers font setup and keeps the saved position. You can go back to the bundled KJV while you choose a font. Navigating to another passage replaces the saved position.
 
@@ -137,13 +137,13 @@ The 52 translated packs contain 150 labels each, following [getbible/app](https:
 
 ### On-demand fonts
 
-Builds with a font catalogue offer **More translations** and show downloadable editions in translation search. The size appears before selection. Selecting one downloads its font from a pinned revision of this repository. After verification, tap **Font** and choose the displayed filename in XTApp. GetBible checks the new font and returns to the selected passage. Cancelling the picker keeps the previous edition. A matching copy on the card works offline.
+The [font collection](fonts) contains 11 TrueType files and their licences. The [download catalogue](app/data/fonts.json) maps them to 51 language codes. Only the catalogue ships with the reader. **More translations** and translation search show editions that need a font and the download size. Selecting one downloads its font from a pinned revision of this repository. After verification, open **Font** and choose the displayed filename in XTApp. GetBible checks the new font and returns to the selected passage. Cancelling the picker keeps the previous edition. A matching copy on the card works offline.
 
 The reader stages each transfer in its own card folder. Allow space for both the temporary file and the installed font. The reader verifies the length and the SHA-256 digest of the ordered binary SHA-256 hashes of successive 64 KiB blocks. It checks each block again while copying to the shared **Fonts** folder. A different file with the same name stays intact.
 
 To add fonts, commit the redistributable TrueType files, their licences and `fonts/languages.json` under the repository’s top-level `fonts/` directory. The mapping uses paths relative to that directory as keys and arrays of GetBible language codes as values. Check glyph coverage against the Scripture and interface text before assigning a language. Keep the font commit accessible on GitHub.
 
-Run `node scripts/fonts.mjs HEAD` at that revision and commit the generated index and manifest together. To check the index later, pass the original font commit instead of `HEAD` and append `--check`. Only the index enters the app package. Builds without an index omit the download options and shared-folder permission.
+Run `node scripts/fonts.mjs HEAD` at that revision and commit the generated index and manifest together. Run `node scripts/fonts.mjs --check` to verify the index against the checked-out fonts, even in a shallow clone. For a historical check, pass the original font commit before `--check`. Builds without an index omit the download options and shared-folder permission.
 
 XTApp currently rejects right-to-left text even with a suitable font. The reader filters the v2 catalogue by its `direction` column before saving the list. It also checks older offline lists and saved references, which can lack direction information. A hidden sleep favourite falls back to the daily verse. Existing downloads, notes and bookmarks are preserved. A note from a hidden edition opens its passage in the current Bible. The two Coptic editions use English controls because their interface pack uses Arabic.
 
@@ -170,7 +170,7 @@ node scripts/locales.mjs ../app --check
 
 ## Test, preview and distribute
 
-Install Lua 5.5, Bash, jq, zip, unzip and coreutils. The offline tests use the public lifecycle with a simulated host. CI builds Lua 5.5.0 with 32-bit integer and float widths and runs the same suite.
+Install Lua 5.5, Node.js, Bash, jq, zip, unzip and coreutils. The offline tests use the public lifecycle with a simulated host. CI builds Lua 5.5.0 with 32-bit integer and float widths and runs the same suite.
 
 ```sh
 bash scripts/check.sh

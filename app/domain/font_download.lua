@@ -49,17 +49,25 @@ end
 local function stage(op, font)
     local ctx = op.ctx
     check(ctx.net and not ctx.state.offline,"Unavailable offline")
+    local number = 0
     for offset=0,font.bytes-1,LIMIT do
         local size = math.min(LIMIT,font.bytes-offset)
-        local path = "gb-font-" .. (#op.parts+1) .. ".tmp"
+        -- The app folder is user-visible. Only clean up files created by
+        -- this transfer, including when Back cancels a pending request.
+        local path
+        repeat
+            number = number + 1
+            check(number <= 512,"Unable to save")
+            path = "gb-font-" .. number .. ".tmp"
+        until not ctx.files:exists(path)
         local request = {url=font.url,timeout_ms=60000,save={to="files",name=path}}
         local range
         if font.bytes > LIMIT then
             range = offset .. "-" .. (offset+size-1)
             request.headers = {Range="bytes=" .. range,["Accept-Encoding"]="identity"}
         end
-        op.parts[#op.parts+1] = path
         local reply = coroutine.yield(request)
+        if reply.saved then op.parts[#op.parts+1] = path end
         check(reply.ok and reply.saved and not reply.err and reply.bytes == size,
             reply.err == "no_network" and "Unavailable offline" or "Download failed")
         if range then
