@@ -68,6 +68,7 @@ local function metrics(ctx, g, s)
     local bottom = footer - 8
     local buttonText = T("Back")
     local button = reading and (large and 60 or 50) or min(small:measure(buttonText) + 20, w * 2 // 5)
+    if not ctx.input.pointer then button = 0 end
     return {
         x = x, y = y, w = w - 2 * pad, pad = pad, top = top,
         bottom = bottom - (s.action and foot + 8 or 0), header = head, footer = footer, footHeight = foot,
@@ -82,24 +83,32 @@ local function header(ctx, g, m, s)
     local right = m.x + m.w - m.button
     if s.kind == "reader" then
         local caption = (s.title or "") .. "  •  " .. (s.subtitle or "")
-        label(g, m.small, m.x, m.y + 2, m.w - 2 * m.button, caption, true)
-        -- Draw both controls with device primitives, independent of glyph coverage.
-        local mid, radius = m.y + m.small.line_height // 2 + 2, m.button // 4
-        local x = right + m.button // 2
-        for i = -1, 1 do g:rect(x - radius, mid + i * 8 - 1, 2 * radius, 3, fill) end
-        x = x - m.button
-        for i = -1, 1, 2 do
-            local y, cx = mid + i * 6, x - i * 5
-            g:rect(x - radius, y - 1, 2 * radius, 2, fill)
-            g:rect(cx - 5, y - 5, 10, 10, {fill=true, radius=5})
-            g:rect(cx - 2, y - 2, 4, 4, {fill=true, radius=2, color=0})
+        label(g, m.small, m.x, m.y + 2, m.w - 3 * m.button, caption, true)
+        if ctx.input.pointer then
+            -- Draw the controls with device primitives, independent of glyph coverage.
+            local mid, radius = m.y + m.small.line_height // 2 + 2, m.button // 4
+            local x = right + m.button // 2
+            for i = -1, 1 do g:rect(x - radius, mid + i * 8 - 1, 2 * radius, 3, fill) end
+            x = x - m.button
+            for i = -1, 1, 2 do
+                local y, cx = mid + i * 6, x - i * 5
+                g:rect(x - radius, y - 1, 2 * radius, 2, fill)
+                g:rect(cx - 5, y - 5, 10, 10, {fill=true, radius=5})
+                g:rect(cx - 2, y - 2, 4, 4, {fill=true, radius=2, color=0})
+            end
+            local cx, cy, r = x - m.button - 3, mid - 3, m.button // 6 + 1
+            g:rect(cx - r, cy - r, 2 * r, 2 * r, {radius=r, line_width=3})
+            local join = r * 2 // 3
+            g:line(cx + join, cy + join, cx + r + 5, cy + r + 5, {line_width=3})
         end
         g:rect(m.x, m.y + m.header, m.w, 1, fill)
         return
     end
-    local by = m.y + (m.header - m.buttonHeight) // 2
-    g:rect(right, by, m.button, m.buttonHeight, {radius = 5})
-    label(g, m.small, right, by + 3, m.button, m.buttonText, false, "center")
+    if ctx.input.pointer then
+        local by = m.y + (m.header - m.buttonHeight) // 2
+        g:rect(right, by, m.button, m.buttonHeight, {radius = 5})
+        label(g, m.small, right, by + 3, m.button, m.buttonText, false, "center")
+    end
     local h = m.header - 6
     local left = m.x
     if s.title == "getBible" and ctx.package and ctx.package.image then
@@ -404,6 +413,7 @@ local function tap(s, m, x, y)
         if s.kind == "reader" then
             if x >= m.x + m.w - m.button then return "menu" end
             if x >= m.x + m.w - 2 * m.button then return "settings" end
+            if x >= m.x + m.w - 3 * m.button then return "search" end
             return "books"
         end
         if x >= m.x + m.w - m.button - 8 then return "back" end
@@ -427,6 +437,7 @@ local function tap(s, m, x, y)
 end
 
 function View.input(ctx, ev, s)
+    if ev.type == "pointer" and not ctx.input.pointer then return nil end
     if s.kind == "grid" then return Grid.input(ctx, ev, s) end
     if ev.type == "key" and ev.key == "back" then
         -- Only the release determines whether the firmware closes the app.

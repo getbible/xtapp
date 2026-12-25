@@ -47,6 +47,13 @@ reply(study.."tsk/43/3",{schema="getbible-commentary-chapter-v1",commentary="tsk
         references={{book=42,chapter=2,verse=14,verses={14,16},ref="Luke 2:14,16"}}}}})
 on_load(ctx)
 show("John 3")
+local choices = tap(339,21,"Search saved chapters")
+assert(choices:find("Online search",1,true))
+key("back","John 3")
+key("back","Books and chapters")
+assert(pick(4,"Search saved chapters") == choices)
+key("back","Books and chapters")
+key("back","John 3")
 tap(390,21,"Settings")
 key("back","John 3")
 tap(440,21,"Books and chapters")
@@ -88,6 +95,8 @@ local before = ctx.requests
 ctx.state.offline = true
 on_load(ctx)
 show("John 3")
+assert(not tap(339,21,"Search saved chapters"):find("Online search",1,true))
+key("back","John 3")
 key("ok")
 pick(8,"Commentary line.")
 tap(240,728,"Luke 2:14,16")
@@ -102,3 +111,50 @@ pick(1,"Chapters") -- Offline grid built from the saved reference.
 pick(1,"Luke 2  •  KJV")
 assert(ctx.requests == before)
 print("Global bookmark navigation, commentary favorites, ranges and reference previews passed")
+
+-- A direct chapter read leaves no book or chapter catalogue on the card.
+-- Start a fresh X4 Classic session with that card and disconnected Wi-Fi.
+local prior = Support.new()
+local chapter = root .. "kjv/42/2.json"
+prior.responses[chapter] = ctx.responses[chapter]
+require("domain.bible").verses(prior, "kjv", "42", 2, false, function(rows, err)
+    assert(rows and rows[1].bookName == "Luke", err)
+end)
+prior:drain()
+assert(prior.requests == 1 and prior.urls[1] == chapter)
+ctx, g = Support.new(480,800)
+ctx.files.data = prior.files.data
+ctx.input.pointer = false
+ctx.input.keys = {up=true, down=true, left=true, right=true, ok=true, back=true}
+ctx.device = {radios=function() return {wifi_connected=false} end}
+function ctx.clock:now() return {valid=true, year=2026, month=12, day=25} end
+on_load(ctx)
+show("John 3")
+key("back","Books and chapters")
+pick(4,"Search saved chapters")
+key("ok")
+ctx.input:answer("Skip me")
+show("Luke 2:15")
+key("back","Search saved chapters")
+key("back","Books and chapters")
+key("back","John 3")
+key("back","Books and chapters")
+pick(9,"Text size")
+key("back","Books and chapters")
+key("back","John 3")
+key("back","Books and chapters")
+key("ok","New Testament  •  2")
+pick(2,"New Testament")
+assert(key("left"):match("Luke$"))
+assert(key("right"):match("John$"))
+key("left")
+key("ok","2  •  Saved locally")
+key("ok","Luke 2  •  KJV")
+key("down","Verse 15")
+key("up","Verse 14")
+key("ok","Luke 2:14")
+key("back","Verse 14")
+on_leave(ctx)
+assert(ctx.state.last.book == "42" and ctx.state.last.ch == 2 and ctx.state.last.v == 14)
+assert(ctx.state.offline == nil and ctx.requests == 0)
+print("Classic six-key navigation, saved search and chapter grids without Wi-Fi passed")

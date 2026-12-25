@@ -41,8 +41,9 @@ assert(not read(ab, true) and not read({id="../bad"}, false) and ctx.requests ==
 
 local request = ctx.net.request
 function ctx.net:request(opts, cb)
+    assert(opts.timeout_ms <= 8000)
     if opts.url == fallback then
-        assert(opts.save.to == "files" and not opts.headers)
+        assert(opts.save.to == "files" and not opts.headers.Range)
     else
         assert(opts.url == root .. "ab.json" and not opts.save)
         assert(opts.headers.Range == "bytes=-16384" and opts.headers["Accept-Encoding"] == "identity")
@@ -69,7 +70,11 @@ assert(ctx.requests == 3)
 local saved, _, hit = read(ab, true)
 assert(hit and saved.about == row.about and read(ab, false).date == row.date)
 local fresh = {id=ab.id, sha="fedcba"}
-assert(not read(fresh, true) and ctx.requests == 3)
+local stale, _, onCard, previousVersion = read(fresh, true)
+assert(onCard and previousVersion and stale.about == row.about and ctx.requests == 3)
+ctx.device = {radios=function() return {wifi_connected=false} end}
+assert(read(fresh, false).about == row.about and ctx.requests == 3)
+ctx.device = nil
 
 -- A server ignoring Range can also report a truncated in-memory body.
 -- The fallback must skip an unrelated record larger than the JSON limit.
@@ -80,8 +85,16 @@ ctx.responses[fallback] = '{"cd":{"distribution_about":"' .. ("x"):rep(270000) .
 local newer, warning = read(fresh, false)
 assert(not warning and newer.license == "" and newer.about == "Credit this edition")
 assert(ctx.requests == 5 and ctx.urls[4] == url and ctx.urls[5] == fallback)
-assert(read(fresh, true).about == newer.about and not read(ab, true))
+assert(read(fresh, true).about == newer.about and read(ab, true).about == newer.about)
 assert(not read(rows[1], true) and ctx.requests == 5)
+-- A timeout must not retry via the much larger catalogue or discard the
+-- previous notice. A restart must still find that notice by edition ID.
+ctx.responses[url] = {ok=false, err="timeout"}
+local retained, problem, hit, previousVersion = read(ab, false)
+assert(hit and previousVersion and retained.about == newer.about and not problem and ctx.requests == 6)
+package.loaded["domain.bible"] = nil
+Bible = require("domain.bible")
+assert(read(fresh,true).about == newer.about and read(ab,true).about == newer.about)
 for name, value in pairs(ctx.files.data) do
     assert(#value < 1000 and not value:find("Unrelated") and not value:find("distribution_history"), name)
 end

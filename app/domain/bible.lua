@@ -2,6 +2,7 @@
 -- 512-file app limit. Append the index entry last. A cancelled download or
 -- an interrupted append can leave unused bytes, never a partial chapter.
 local decode = require("domain.bible_json")
+local connected = require("domain.connection")
 local catalogue = require("domain.catalogue")
 local valid = catalogue.valid
 local B = {}
@@ -19,15 +20,6 @@ end
 local function remember(ctx, rows, checked)
     editions = {files=ctx.files, rows=rows, checked=tonumber(checked), sha={}}
     for _, row in ipairs(rows or {}) do editions.sha[row.id] = row.sha end
-end
-
-local function revision(store)
-    return editions and editions.files == store.files and editions.sha[store.tr] or nil
-end
-
-local function stale(store, key)
-    local entry, sha = store.entries[key], revision(store)
-    return entry and sha and entry[4] ~= sha
 end
 
 local function read(files, name, start, size)
@@ -84,40 +76,6 @@ local function checksum(ctx, bytes)
     return ctx.hash:crc32(bytes)
 end
 
-local function save(ctx, store, key, items)
-    local checked = not store and tostring(now(ctx) or 0)
-    local bytes, err = ctx.json:encode(store and items or {rows=items, checked=checked})
-    if not bytes then return nil, err end
-    if not store then
-        local ok, why = ctx.files:write(CATALOG, bytes)
-        if ok then remember(ctx, items, checked) end
-        return ok, why
-    end
-    local offset, why = ctx.files:size(store.data)
-    if not offset and why and why ~= "not_found" then return nil, why end
-    offset = offset or 0
-    local hash, sha = checksum(ctx, bytes), revision(store)
-    local old = store.entries[key]
-    local reuse = old and old[2] == #bytes and old[3] == hash
-        and read(ctx.files, store.data, old[1], old[2]) == bytes
-    if reuse then offset = old[1] end
-    local line = "\n" .. key .. " " .. offset .. " " .. #bytes .. " " .. hash .. "!"
-    if sha ~= store.revision then line = "\n@" .. (sha or "") .. "!" .. line end
-    if (ctx.files:size(store.index) or 0) + #line > MAX_RECORD then
-        return nil, "Bible index full"
-    end
-    if not reuse then
-        local ok, failure = ctx.files:append(store.data, bytes)
-        if not ok then return nil, failure end
-    end
-    local ok, failure = ctx.files:append(store.index, line)
-    if not ok then return nil, failure end
-    if key:sub(1, 1) == "v" and not store.entries[key] then store.count = store.count + 1 end
-    store.entries[key] = {offset, #bytes, hash, sha}
-    store.revision = sha
-    return true
-end
-
 local function load(ctx, store, key, legacy)
     local bytes
     if store then
@@ -147,6 +105,73 @@ local function load(ctx, store, key, legacy)
     return items, checked
 end
 
+-- Keep the book hashes and at most one chapter list in memory. Bulk v2
+-- payloads omit chapter hashes, so their revision is the enclosing book.
+local function hashes(ctx, store, key)
+    local cached = key == "b" and store.books or store.chapters
+    if cached and cached.key == key then return cached end
+    local result = {key=key}
+    for _, row in ipairs(load(ctx, store, key) or {}) do
+        if row.sha then result[tostring(row.id)], result.known = row.sha, true end
+    end
+    if key == "b" then store.books = result else store.chapters = result end
+    return result
+end
+
+local function revision(ctx, store, key)
+    local edition = editions and editions.files == store.files and editions.sha[store.tr]
+    if key == "b" then return edition end
+    local book, ch = key:match("^v(%d+)%.(%d+)$")
+    if book then
+        local sha = hashes(ctx, store, "c" .. book)[ch]
+        if sha then return sha end
+    end
+    return hashes(ctx, store, "b")[book or key:sub(2)] or edition
+end
+
+local function stale(ctx, store, key)
+    local entry = store.entries[key]
+    if not entry then return false end
+    local sha = revision(ctx, store, key)
+    return sha and entry[4] ~= sha
+end
+
+local function save(ctx, store, key, items)
+    local checked = not store and tostring(now(ctx) or 0)
+    local bytes, err = ctx.json:encode(store and items or {rows=items, checked=checked})
+    if not bytes then return nil, err end
+    if not store then
+        local ok, why = ctx.files:write(CATALOG, bytes)
+        if ok then remember(ctx, items, checked) end
+        return ok, why
+    end
+    local offset, why = ctx.files:size(store.data)
+    if not offset and why and why ~= "not_found" then return nil, why end
+    offset = offset or 0
+    local hash, sha = checksum(ctx, bytes), revision(ctx, store, key)
+    local old = store.entries[key]
+    local reuse = old and old[2] == #bytes and old[3] == hash
+        and read(ctx.files, store.data, old[1], old[2]) == bytes
+    if reuse then offset = old[1] end
+    local line = "\n" .. key .. " " .. offset .. " " .. #bytes .. " " .. hash .. "!"
+    if sha ~= store.revision then line = "\n@" .. (sha or "") .. "!" .. line end
+    if (ctx.files:size(store.index) or 0) + #line > MAX_RECORD then
+        return nil, "Bible index full"
+    end
+    if not reuse then
+        local ok, failure = ctx.files:append(store.data, bytes)
+        if not ok then return nil, failure end
+    end
+    local ok, failure = ctx.files:append(store.index, line)
+    if not ok then return nil, failure end
+    if key:sub(1, 1) == "v" and not store.entries[key] then store.count = store.count + 1 end
+    store.entries[key] = {offset, #bytes, hash, sha}
+    store.revision = sha
+    if key == "b" then store.books = nil end
+    if key:sub(1, 1) == "c" then store.chapters = nil end
+    return true
+end
+
 function B.cancel()
     local op = pending
     pending = nil
@@ -165,13 +190,13 @@ local function import(ctx, store, bulk, size)
     end
     local function chapter(id, ch, rows)
         local k = recordKey(id, ch)
-        if stale(store, k) or not load(ctx, store, k) then put(k, rows) end
+        if stale(ctx, store, k) or not load(ctx, store, k) then put(k, rows) end
         bulk.progress(id, ch)
     end
     local function book(id, chapters)
         local k = recordKey(id)
         local cached = load(ctx, store, k)
-        if cached and not stale(store, k) and #cached == #chapters then
+        if cached and not stale(ctx, store, k) and #cached == #chapters then
             local same = true
             for i, row in ipairs(cached) do
                 if row.id ~= chapters[i].id then same = false; break end
@@ -270,7 +295,7 @@ local function transfer(ctx, path, range, parse, callback, revalidate)
     start(ctx)
 end
 
-function B.bulk(ctx, tr, books, whole, callback, progress)
+function B.bulk(ctx, tr, books, whole, callback, progress, revalidate)
     B.cancel()
     if not valid(tr) or not books[1] or not books[1].id:match("^[1-9]%d*$") then
         return callback(nil, "Invalid Bible reference")
@@ -281,7 +306,7 @@ function B.bulk(ctx, tr, books, whole, callback, progress)
     local path = whole and tr or tr .. "/" .. books[1].id
     local bulk = {books=books, whole=whole, progress=progress}
     transfer(ctx, path .. ".json", whole and "bytes=0-0" or nil,
-        function(size) return import(ctx, store, bulk, size) end, callback)
+        function(size) return import(ctx, store, bulk, size) end, callback, revalidate)
 end
 
 local function fetch(ctx, tr, book, chapter, offline, callback, refresh)
@@ -295,7 +320,8 @@ local function fetch(ctx, tr, book, chapter, offline, callback, refresh)
     end
     -- Only check an existing v2 catalogue on foreground use. A failed check
     -- leaves its successful timestamp intact and backs off for this session.
-    local time = not offline and ctx.net and not ctx.lock and not refresh and now(ctx)
+    local online = not offline and not ctx.lock and connected(ctx)
+    local time = online and not refresh and now(ctx)
     if time and editions.rows and time - (editions.checked or 0) >= 7 * 86400
         and (not editions.failed or time - editions.failed >= 3600) then
         return fetch(ctx, nil, nil, nil, false, function(rows, err)
@@ -310,11 +336,30 @@ local function fetch(ctx, tr, book, chapter, offline, callback, refresh)
         if not store then return callback(nil, issue, false) end
     end
     local key = recordKey(book, chapter)
+    -- Refresh a saved parent first. A failed parent lookup returns the
+    -- existing data without claiming that the child is up to date.
+    if online and book and not refresh then
+        local parent
+        if stale(ctx, store, "b") then parent = "b"
+        elseif chapter and stale(ctx, store, "c" .. book) and hashes(ctx,store,"c"..book).known then
+            parent = "c" .. book
+        end
+        if parent then
+            return fetch(ctx, tr, parent ~= "b" and book or nil, nil, false, function(rows, err)
+                if not rows or err or stale(ctx, store, parent) then
+                    local saved = load(ctx, store, key)
+                    if saved then return callback(saved, nil, true) end
+                    return callback(nil, err or "Download failed", false)
+                end
+                fetch(ctx, tr, book, chapter, false, callback)
+            end)
+        end
+    end
     local previous
     if offline or not refresh then
         local items = not store and editions.rows or nil
         if store then items = load(ctx, store, key) end
-        if not items and (offline or not ctx.net) then
+        if not items and not online and not ctx.lock then
             if not tr then
                 items = load(ctx, nil, key, true)
             elseif ctx.files:exists("gb-v3-" .. tr .. ".idx") then
@@ -323,13 +368,29 @@ local function fetch(ctx, tr, book, chapter, offline, callback, refresh)
             end
         end
         if items then
-            if offline or not ctx.net or ctx.lock or not store or not stale(store, key) then
+            if not online or not store or not stale(ctx, store, key) then
                 return callback(items, nil, true)
             end
             previous = items
         end
     end
     if offline or not ctx.net then return callback(nil, "Unavailable offline", false) end
+
+    -- A downloaded book has no chapter hash list. Replace that book in
+    -- one request and reuse identical chapter bytes in the card file.
+    if previous and book and stale(ctx, store, "c"..book) and not hashes(ctx,store,"c"..book).known
+        and hashes(ctx,store,"b")[book] then
+        local name
+        for _, row in ipairs(load(ctx, store, "b") or {}) do
+            if row.id == book then name = row.name; break end
+        end
+        if name then
+            return B.bulk(ctx, tr, {{id=book, name=name}}, false, function(count)
+                local saved = count and load(ctx, store, key)
+                callback(saved or previous, nil, true)
+            end, function() end, true)
+        end
+    end
 
     local path = "translations.txt"
     if tr then path = tr .. "/books.json" end
@@ -363,11 +424,19 @@ function B.notice(ctx, t, offline, callback)
     local file = noticeFile(t.id)
     local bytes = read(ctx.files, file, 0, ctx.files:size(file))
     local saved = bytes and ctx.json:decode(bytes)
-    if type(saved) == "table" and saved.id == t.id and (not t.sha or saved.sha == t.sha)
-        and type(saved.row) == "table" then return callback(saved.row, nil, true) end
-    if offline or not ctx.net then return callback(nil, "Unavailable offline", false) end
+    local previous = type(saved) == "table" and saved.id == t.id and saved.row
+    if type(previous) ~= "table" or (type(previous.license) ~= "string"
+        and type(previous.about) ~= "string") then previous = nil end
+    if previous and (not t.sha or saved.sha == t.sha) then return callback(previous, nil, true) end
+    -- A new catalogue revision does not invalidate the notice accompanying
+    -- text already on the reader. Mark a previous copy for display as saved.
+    local function fallback(err)
+        if previous then return callback(previous, nil, true, true) end
+        callback(nil, err, false)
+    end
+    if offline or not connected(ctx) then return fallback("Unavailable offline") end
     local function complete(row, err)
-        if not row then return callback(nil, err, false) end
+        if not row then return fallback(err) end
         local packed, why = ctx.json:encode({id=t.id, sha=t.sha, row=row})
         local ok
         if packed then ok, why = ctx.files:write(file, packed) end
@@ -375,13 +444,15 @@ function B.notice(ctx, t, offline, callback)
         callback(row, err, false)
     end
     transfer(ctx, t.id .. ".json", catalogue.range, function(response)
+        if not response.ok then return nil, response.err or "Download failed" end
         return catalogue.tail(ctx, response)
     end, function(row, err)
         if row or err then return complete(row, err) end
+        if not connected(ctx) then return fallback("Unavailable offline") end
         transfer(ctx, "translations.json", nil, function(size)
             return catalogue.find(ctx, TEMP, size, t.id)
-        end, complete)
-    end)
+        end, complete, true)
+    end, true)
 end
 
 function B.books(ctx, tr, offline, callback)
@@ -399,7 +470,7 @@ end
 function B.cached(ctx, tr, book, chapter, requireCurrent)
     local store = valid(tr) and index(ctx, tr)
     local key = recordKey(book, chapter)
-    return not not (store and store.entries[key] and (not requireCurrent or not stale(store, key)))
+    return not not (store and store.entries[key] and (not requireCurrent or not stale(ctx, store, key)))
 end
 
 function B.downloaded(ctx, tr)

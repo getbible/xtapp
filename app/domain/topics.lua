@@ -1,5 +1,6 @@
 -- Public getBible Bookmarks v1. One atomic snapshot holds the shared
 -- references and the topic names for languages the reader has opened.
+local connected = require("domain.connection")
 local Topics = {}
 local ROOT = "https://bookmarks.getbible.net/v1/"
 local FILE = "topics-v1.json"
@@ -98,10 +99,12 @@ function Topics.get(ctx, lang, offline, callback, refresh)
     local saved = raw and ctx.json:decode(raw)
     if type(saved) ~= "table" or not validIndex(saved.index) or type(saved.names) ~= "table"
         or not validTopics(saved.index, saved.topics) then saved = nil end
+    local checked
     local function finish(data, warning, changed)
         active = nil
         if not data then return callback(nil, warning, false) end
-        if changed then
+        if not warning and (changed or (checked and checked ~= data.checked)) then
+            data.checked = checked or data.checked
             local bytes = ctx.json:encode(data)
             if (err and err ~= "not_found") or not bytes or not ctx.storage:write(FILE, bytes) then
                 warning = "Unable to save"
@@ -120,9 +123,14 @@ function Topics.get(ctx, lang, offline, callback, refresh)
         end)
         callback(rows, warning, not changed)
     end
-    if offline or not ctx.net then
+    if offline or not ctx.net or ctx.lock or (saved and not refresh and not connected(ctx)) then
         if saved then return finish(saved) end
         return finish(nil, "Unavailable offline")
+    end
+    local function failed()
+        checked = nil
+        if saved and not refresh then return finish(saved) end
+        return finish(saved, "Download failed")
     end
     local function localized(data)
         local code = language(data.index, lang)
@@ -139,21 +147,27 @@ function Topics.get(ctx, lang, offline, callback, refresh)
             end
             if not next(names) then
                 -- A missing translation must never prevent first use in English.
-                if saved and refresh then return finish(saved, "Download failed") end
+                if saved and (refresh or data ~= saved) then return failed() end
                 return finish(data, nil, data ~= saved)
             end
             data.names[code] = {checksum=data.index.checksum, topics=names}
             finish(data, nil, true)
         end)
     end
-    if saved and not refresh then return localized(saved) end
+    -- Only opening the catalogue online can trigger a weekly index check.
+    -- Fetch the references again only when the published revision changes.
+    local clock = ctx.clock and ctx.clock:now()
+    local now = clock and clock.valid and clock.epoch_sec
+    local due = positive(now) and saved and now - (tonumber(saved.checked) or 0) >= 7 * 86400
+    if saved and not refresh and not due then return localized(saved) end
     request(op, "index", function(index)
-        if not validIndex(index) then return finish(saved, "Download failed") end
+        if not validIndex(index) then return failed() end
+        if positive(now) then checked = tostring(now) end
         -- The checksum identifies all.json, not the smaller catalog.json.
         -- Use it as a revision key only, and validate the actual counts below.
         if saved and saved.index.checksum == index.checksum then return localized(saved) end
         request(op, "catalog", function(doc)
-            if not doc or not validTopics(index, doc.topics) then return finish(saved, "Download failed") end
+            if not doc or not validTopics(index, doc.topics) then return failed() end
             local rows = {}
             for i, t in ipairs(doc.topics) do
                 rows[i] = {id=t.id, name=t.name, verses=t.verses}

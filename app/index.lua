@@ -1,4 +1,5 @@
 local Bible = require("domain.bible")
+local connected = require("domain.connection")
 local Jobs = require("domain.jobs")
 local Personal = require("domain.personal")
 local Study = require("study_menu")
@@ -10,7 +11,8 @@ local Daily = require("domain.daily")
 local I = require("domain.i18n")
 local T = I.t
 local ctx, state, reader, refreshing
-local mainMenu, settings, navigate, verseMenu, open, adjacent, sleepMenu, setFavorite, refreshSleepScreen
+local cacheSelectedNotice
+local mainMenu, settings, search, navigate, verseMenu, open, adjacent, sleepMenu, setFavorite, refreshSleepScreen
 
 local function starter()
     local bytes = ctx.package:read("john3.json")
@@ -40,6 +42,7 @@ local function resume()
 end
 
 local function display(tr, book, name, ch, verses, v, last, daily)
+    N.stopBackground()
     state.translation = tr
     local lang = I.select(ctx, tr)
     local target = v and find(verses, v)
@@ -48,6 +51,7 @@ local function display(tr, book, name, ch, verses, v, last, daily)
     reader.handle = function(action)
         if action == "menu" then mainMenu()
         elseif action == "settings" then settings()
+        elseif action == "search" then search()
         elseif action == "books" then navigate()
         elseif action == "select" then verseMenu(ref())
         elseif action == "prev" or action == "next" then adjacent(action == "next" and 1 or -1) end
@@ -56,17 +60,17 @@ local function display(tr, book, name, ch, verses, v, last, daily)
     if v and not target then N.text(T("Verse {verse}",{verse=v}), reader.title, T("No results")) end
 end
 
-open = function(tr, book, name, ch, v, last, loaded)
+open = function(tr, book, name, ch, v, last, loaded, savedOnly)
     local function show(verses)
         local changed = reader.tr ~= tr
         display(tr, book, name, ch, verses, v, last)
-        if loaded then loaded() elseif changed then refreshSleepScreen() end
+        if loaded then loaded() elseif changed then cacheSelectedNotice(tr) end
     end
     if tr == "kjv" and book == "43" and ch == 3 and not Bible.cached(ctx, tr, book, ch) then
         return show(starter())
     end
     N.wait(name .. " " .. ch, function(cb)
-        Bible.verses(ctx, tr, book, ch, state.offline, cb)
+        Bible.verses(ctx, tr, book, ch, savedOnly or state.offline or not connected(ctx), cb)
     end, show, Bible.cancel)
 end
 
@@ -101,7 +105,7 @@ end
 
 local function books(tr, success)
     N.wait(tr:upper() .. " • " .. T("Books"), function(cb)
-        Bible.books(ctx, tr, state.offline, function(rows,err,cached)
+        Bible.books(ctx, tr, state.offline or not connected(ctx), function(rows,err,cached)
             if rows or err ~= "Unavailable offline" then return cb(rows,err,cached) end
             local saved = {}
             for _, r in ipairs(Jobs.saved(ctx,tr)) do
@@ -117,7 +121,7 @@ end
 
 local function chapters(tr, book, success)
     N.wait(book.name, function(cb)
-        Bible.chapters(ctx, tr, book.id, state.offline, function(rows,err,cached)
+        Bible.chapters(ctx, tr, book.id, state.offline or not connected(ctx), function(rows,err,cached)
             if rows or err ~= "Unavailable offline" then return cb(rows,err,cached) end
             local saved = {}
             for _, r in ipairs(Jobs.saved(ctx,tr)) do
@@ -211,7 +215,10 @@ adjacent = function(direction)
 end
 
 local function switch(tr)
-    if tr == reader.tr then return resume() end
+    if tr == reader.tr then
+        resume()
+        return cacheSelectedNotice(tr)
+    end
     local p = ref()
     books(tr, function(rows)
         local b = rows[find(rows,p.book)]
@@ -225,21 +232,42 @@ end
 
 local function notice(t, cb)
     -- John 3 is the only bundled chapter. Its attribution travels with it.
-    if t.id == "kjv" then
-        local bundled = ctx.json:decode(ctx.package:read("john3-notice.json"))
-        if not t.sha or t.sha == bundled.sha then return cb(bundled,nil,true) end
-    end
-    Bible.notice(ctx,t,state.offline,cb)
+    if t.id ~= "kjv" then return Bible.notice(ctx,t,state.offline,cb) end
+    local bundled = ctx.json:decode(ctx.package:read("john3-notice.json"))
+    if t.sha == bundled.sha then return cb(bundled,nil,true) end
+    Bible.notice(ctx,t,state.offline or not t.sha,function(row,err,cached,previous)
+        if row then return cb(row,err,cached,previous) end
+        cb(bundled,nil,true,t.sha ~= nil)
+    end)
+end
+
+-- Cache only the selected edition, after the chapter has appeared.
+-- The catalogue lookup here is local, including after an explicit download.
+local function editionNotice(tr, cb)
+    Bible.translations(ctx,true,function(rows)
+        local edition = rows and rows[find(rows,tr)]
+        notice(edition or {id=tr}, cb)
+    end)
+end
+
+cacheSelectedNotice = function(tr)
+    if state.offline or not connected(ctx) then return refreshSleepScreen() end
+    N.background = Bible.cancel
+    editionNotice(tr,function()
+        N.background = nil
+        refreshSleepScreen()
+    end)
 end
 
 local function details(t)
-    N.wait(T("License"), function(cb) notice(t,cb) end,function(row)
+    N.wait(T("License"), function(cb) notice(t,cb) end,function(row, _, previous)
         local function field(s)
             if type(s) == "string" and s:find("%S") then
                 return (s:gsub("\\par%s*", "\n"):gsub("^%s+",""):gsub("%s+$",""))
             end
         end
-        local lines = {T("License"), field(row.license) or T("License not specified")}
+        local heading = T("License") .. (previous and "  •  " .. T("Saved locally") or "")
+        local lines = {heading, field(row.license) or T("License not specified")}
         for _, key in ipairs({"about","source"}) do
             local value = field(row[key])
             if value then
@@ -283,8 +311,9 @@ end
 
 local function catalogue(refresh)
     N.wait(T("Translations"),function(cb)
-        Bible.translations(ctx,state.offline,function(rows,err,cached)
-            if not rows and (state.offline or not ctx.net) then
+        local offline = state.offline or (not refresh and not connected(ctx))
+        Bible.translations(ctx,offline,function(rows,err,cached)
+            if not rows and offline then
                 rows = {{id="kjv", name="King James Version", language="English"}}
                 if reader.tr ~= "kjv" then rows[2] = {id=reader.tr, name=reader.tr:upper(), language=""} end
                 return cb(rows,nil,true)
@@ -370,11 +399,8 @@ local function download(currentBook)
         N.wait(T("Download") .. "  •  " .. title, function(cb,progress)
             Jobs.download(ctx,tr,currentBook and reader.book,function(count,err)
                 if not count then return cb(nil,err) end
-                -- Only the downloaded edition needs its notice available offline.
-                Bible.translations(ctx,true,function(rows)
-                    local edition = rows and rows[find(rows,tr)]
-                    if not edition then return cb(count,nil,false) end
-                    notice(edition,function(row,warning) cb(count,nil,row ~= nil and not warning) end)
+                editionNotice(tr,function(row,warning)
+                    cb(count,nil,row ~= nil and not warning)
                 end)
             end,progress)
         end, function(count,hasNotice)
@@ -409,7 +435,7 @@ local function downloads()
     ctx.budget:extend()
     local list = Jobs.saved(ctx,tr)
     local items = {{label=state.offline and T("Online") or T("Offline"),
-        run=function() state.offline=not state.offline; resume() end}}
+        run=function() N.stopBackground(); state.offline=not state.offline; resume() end}}
     if not state.offline then
         items[#items+1] = {label=T("Download book"),detail=reader.name,run=function() download(true) end}
         items[#items+1] = {label=T("Download translation"),detail=tr:upper(),run=function() download(false) end}
@@ -421,6 +447,7 @@ local function downloads()
     if Bible.downloaded(ctx,tr) > 0 then
         items[#items+1] = {label=T("Remove download"), detail=tr:upper(),run=function()
             N.confirm(T("Remove download"), tr:upper(),function()
+                N.stopBackground()
                 local ok, err = Bible.remove(ctx,tr)
                 if not ok then return N.error(err) end
                 resume()
@@ -435,7 +462,7 @@ local function searchResult(query, rows, online, offset, more)
     local tr, items = reader.tr, {}
     for _, r in ipairs(rows) do
         items[#items+1] = {label=label(r), detail=r.text,run=function()
-            open(tr,r.book,r.name,r.ch,r.v)
+            open(tr,r.book,r.name,r.ch,r.v,nil,nil,not online)
         end}
     end
     if #items == 0 then return N.text(T("Search"),query,T("No results")) end
@@ -453,7 +480,7 @@ local function searchResult(query, rows, online, offset, more)
     N.menu(query, tr:upper() .. "  •  " .. scope,items)
 end
 
-local function search()
+search = function()
     local tr = reader.tr
     local items = {{label=T("Search saved chapters"),detail=T("Available offline"),run=function()
         N.ask(T("Search"),"",128,function(query)
@@ -497,7 +524,7 @@ end
 local function dailyReading(initial)
     local tr = reader.tr
     N.wait(T("Open today’s Scripture"), function(done)
-        Daily.fetch(ctx, state.offline, function(data, err)
+        Daily.fetch(ctx, state.offline or (initial and not connected(ctx)), function(data, err)
             -- A failed first sync leaves the bundled KJV open and usable.
             if not data and initial then return done(false) end
             done(data, err)
@@ -512,10 +539,10 @@ local function useFavorite()
 end
 
 refreshSleepScreen = function()
-    if refreshing or useFavorite() then return end
+    if refreshing or N.background or useFavorite() then return end
     if not ctx.lockscreen or not ctx.lockscreen:is_default() then return end
     refreshing = true
-    Daily.fetch(ctx, state.offline, function() refreshing = false end, reader.tr)
+    Daily.fetch(ctx, state.offline or not connected(ctx), function() refreshing = false end, reader.tr)
 end
 
 -- Persist just the public verse, never the decorated reader row or a note.
@@ -700,6 +727,7 @@ function on_input(_, ev)
 end
 
 function on_leave()
+    N.stopBackground()
     if refreshing then Daily.cancel(); refreshing = false end
     local p = reader.fallback or ref()
     local flow = reader._flow

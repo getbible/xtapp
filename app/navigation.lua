@@ -5,7 +5,14 @@ local T = I.t
 local N = {}
 local ctx, current
 
+-- A background notice may use the single network slot while reading.
+-- Leave it running across taps and menu moves until another load needs it.
+function N.stopBackground()
+    if N.background then N.background(); N.background = nil end
+end
+
 function N.init(context)
+    N.stopBackground()
     ctx, current = context, nil
 end
 
@@ -72,6 +79,7 @@ function N.ask(title, initial, bytes, done)
 end
 
 function N.wait(title, start, success, cancel)
+    N.stopBackground()
     local active = N.text(title, T("Back") .. " • " .. T("Cancel"), T("Loading") .. "…")
     active.cancel = cancel
     local function finish(result, err, cached, extra)

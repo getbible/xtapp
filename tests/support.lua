@@ -172,7 +172,7 @@ function Support.new(width, height)
         clock = {now=function() return {valid=false} end},
         state = {}, screen = {width = width or 480, height = height or 800},
         files = disk(false), storage = disk(true), budget = {}, package = {},
-        fonts = {}, json = {}, hash = {}, input = {}, net = {}, url = {},
+        fonts = {}, json = {}, hash = {}, input = {pointer=true}, net = {}, url = {},
         requests = 0, urls = {}, responses = {},
     }
     events(ctx)
