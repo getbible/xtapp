@@ -25,10 +25,13 @@ function ctx.package:image(name)
 end
 function g:image(art, x, y, opts)
     local w, h = self:size()
-    local src = opts.src
-    assert(y + opts.h == h and opts.h >= h * 0.30 and opts.h <= h * 0.37)
-    assert(math.abs(x * 2 + opts.w - w) <= 1 and src.x >= 0 and src.x + src.w <= art.width)
-    assert(math.abs(opts.w * src.h - opts.h * src.w) <= math.max(opts.h, src.h))
+    -- The Galilee boat reaches the right edge. A centred crop can pass
+    -- bounds and aspect-ratio checks while still cutting off the sail.
+    assert(opts.src == nil, "The whole landscape must be visible")
+    assert(y + opts.h == h and opts.h <= h // 3 and opts.w <= w)
+    assert(opts.w == w or opts.h == h // 3, "Use the largest scene that fits")
+    assert(math.abs(x * 2 + opts.w - w) <= 1)
+    assert(math.abs(opts.w * art.height - opts.h * art.width) <= math.max(art.width, art.height) // 2)
     assert(not opts.gray)
     top = y
     image(self, art, x, y, opts)

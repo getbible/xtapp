@@ -46,13 +46,15 @@ local function landscape(ctx, g, width, height, savedDate)
     local image = ctx.package:image(key)
     if not image then return height end
 
-    -- Preserve the horizon. Narrow screens crop only the sides of the image.
-    -- Keep the embedded wordmark at native scale on the smaller models.
-    local h = math.max(image.height, height // 3)
-    local w = math.min(width, (image.width * h + image.height // 2) // image.height)
-    local sourceWidth = math.min(image.width, (image.height * w + h // 2) // h)
-    local src = {x = (image.width - sourceWidth) // 2, y = 0, w = sourceWidth, h = image.height}
-    g:image(image, (width - w) // 2, height - h, {src = src, w = w, h = h})
+    -- Fit the entire scene inside the bottom third. The boat and trees
+    -- reach the edges, so keep the full source even on narrow screens.
+    local w, h = width, height // 3
+    if w * image.height <= h * image.width then
+        h = (w * image.height + image.width // 2) // image.width
+    else
+        w = (h * image.width + image.height // 2) // image.height
+    end
+    g:image(image, (width - w) // 2, height - h, {w = w, h = h})
     return height - h
 end
 
