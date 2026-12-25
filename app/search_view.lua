@@ -43,12 +43,23 @@ function Panel.draw(g,m,s,label)
         end
         local columns = group.count == 4 and not wide and 2 or group.count
         local space = m.w-(columns-1)*gap
+        -- Keep most of the first row for the editable phrase. Longer
+        -- translations of Search can still use up to half the width.
+        local submit
+        if group.editor then
+            local width = m.normal:measure(s.items[group.start].label) or space
+            submit = math.min(space//2,math.max(space//3,width+32))
+        end
         for i=0,group.count-1 do
             local col = i % columns
             local index = group.start + i
             local height = (row+1)*buttonSpace//rows - row*buttonSpace//rows
             local box = {x=m.x+col*space//columns+col*gap, y=y,
                 w=(col+1)*space//columns-col*space//columns, h=height}
+            if submit then
+                if col == 0 then box.w = submit
+                else box.x,box.w = m.x+submit+gap,space-submit end
+            end
             m.targets[index] = box
             button(g,m,s.items[index],box,s.keyFocus and s.index==index,label)
             if col == columns-1 then row,y = row+1,y+height+gap end

@@ -18,6 +18,7 @@ function N.init(context)
 end
 
 function N.show(screen)
+    if current and current.onHide then current.onHide() end
     current = screen
     ctx:invalidate()
     return screen
@@ -62,11 +63,18 @@ function N.error(message, fallback)
     N.text("getBible", T("Error"), I.error(message, fallback))
 end
 
-function N.confirm(title, detail, action)
-    N.menu(title, detail, {
+function N.confirm(title, detail, action, cancelled)
+    local page
+    page = N.menu(title, detail, {
         {label=T("Cancel"), run=N.back},
-        {label=T("Confirm"), run=function() N.back(); action() end}
+        {label=T("Confirm"), run=function()
+            page.cancel = nil
+            N.back()
+            action()
+        end}
     })
+    -- Hardware Back and tapping Cancel must restore the same draft.
+    page.cancel = cancelled
 end
 
 function N.ask(title, initial, bytes, done, allowEmpty)
@@ -146,6 +154,9 @@ end
 function N.draw(g)
     if current.kind == "preview" then return require("domain.wallpaper").draw(ctx, g, current.verse) end
     V.draw(ctx, g, current)
+    -- The renderer knows the page size after measuring the device fonts.
+    -- Lists may schedule a deferred fetch for just these visible rows.
+    if current.onVisible then current.onVisible(current._layout.first,current._layout.last) end
 end
 
 function N.input(ev)

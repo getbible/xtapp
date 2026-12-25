@@ -7,6 +7,7 @@ local Study = require("study_menu")
 local Topics = require("topic_menu")
 local View = require("view")
 local N = require("navigation")
+local Buttons = require("buttons")
 
 local Daily = require("domain.daily")
 local I = require("domain.i18n")
@@ -65,7 +66,9 @@ end
 open = function(tr, book, name, ch, v, last, loaded, savedOnly)
     local function show(verses)
         local changed = reader.tr ~= tr
-        display(tr, book, name, ch, verses, v, last)
+        -- A bookmark can be selected before its translated caption arrives.
+        local actual = verses[1] and verses[1].bookName or name
+        display(tr, book, actual, ch, verses, v, last)
         if loaded then loaded() elseif changed then cacheSelectedNotice(tr) end
     end
     if tr == "kjv" and book == "43" and ch == 3 and not Bible.cached(ctx, tr, book, ch) then
@@ -78,17 +81,23 @@ open = function(tr, book, name, ch, v, last, loaded, savedOnly)
     end, show, Bible.cancel)
 end
 
--- A reference opens over the source list. Back restores its selection and
--- the prior reading position. Only an explicit jump changes that position.
-local function previewReference(link, remove)
+-- Bookmark rows already show the passage. Open its chapter directly in
+-- the edition being read, regardless of where the bookmark was created.
+local function jumpBookmark(p)
+    open(reader.tr,p.book,p.name,p.ch,p.v)
+end
+
+-- Commentary links can describe a range. Keep their preview and return
+-- path to the commentary until the reader explicitly chooses to jump.
+local function previewReference(link)
     local tr = link.tr or reader.tr
     local ids = link.verses or {link.v}
     local function preview(verses, _, reason)
         local name = (verses[1] and verses[1].bookName) or link.name or link.label:match("^(.-) %d+:") or "#" .. link.book
         local function assign(id)
-            Topics.bookmarks(ctx,reader,previewReference,{tr=tr,book=link.book,ch=link.ch,v=id,name=name})
+            Topics.bookmarks(ctx,reader,jumpBookmark,{tr=tr,book=link.book,ch=link.ch,v=id,name=name})
         end
-        local alternate = remove or {label=T("Bookmark verse"),run=function()
+        local alternate = {label=T("Bookmark verse"),run=function()
             if #ids == 1 then return assign(ids[1]) end
             local items = {}
             for i,id in ipairs(ids) do
@@ -118,7 +127,6 @@ local function previewReference(link, remove)
     end
     N.reading(link.label,function(cb)
         Bible.verses(ctx,tr,link.book,link.ch,state.offline,function(rows,err)
-            -- Allow removing a bookmark even if its text is not on this card.
             cb(rows or {},nil,nil,err)
         end)
     end,preview,Bible.cancel)
@@ -353,8 +361,23 @@ end
 
 local function update(p, marked, note)
     local ok, err = Personal.save(ctx,p,marked,note)
-    if not ok then return N.error(err) end
+    if not ok then
+        N.error(err)
+        return false
+    end
     resume()
+    return true
+end
+
+-- Reuse the same editor from the verse and the Notes list. Read the latest
+-- record so editing text cannot bring back a star removed in a submenu.
+local function editNote(p)
+    local record = Personal.find(p) or {}
+    local function save(value) return update(p,record.marked,value) end
+    if record.note then
+        return require("note_editor").open(ctx,label(p),record.note,save)
+    end
+    N.ask(T("Note"),"",256,save)
 end
 
 verseMenu = function(p)
@@ -362,30 +385,20 @@ verseMenu = function(p)
     local record = Personal.find(p) or {}
     local items = {
         {label=T("Bookmark verse"),run=function()
-            Topics.bookmarks(ctx,reader,previewReference,p)
+            Topics.bookmarks(ctx,reader,jumpBookmark,p)
         end},
-        {label=record.note and T("Read note") or T("Add note"), run=function()
-            if record.note then return N.text(T("Note"),label(p),record.note) end
-            N.ask(T("Note"),"",256,function(value) update(p,record.marked,value) end)
-        end},
+        {label=T(record.note and "Edit note" or "Add note"),run=function() editNote(p) end},
         {label=T("Share"), run=function() require("share_menu").open(ctx,reader) end},
         {label=T("Dictionary"), run=function() Study.dictionary(ctx,v) end},
         {label=T("Commentary"), run=function() Study.comment(ctx,p,previewReference) end},
         {label=T("Translations"), run=function() catalogue(false) end},
         {label=T("Set as favorite"),run=function() setFavorite(p,v) end}
     }
-    if record.note then
-        items[#items+1] = {label=T("Edit note"),run=function()
-            N.ask(T("Edit note"),record.note,256,function(value) update(p,record.marked,value) end)
-        end}
-        items[#items+1] = {label=T("Delete note"),run=function()
-            N.confirm(T("Delete note"),label(p),function() update(p,record.marked,nil) end)
-        end}
-    end
     local page = N.menu(label(p), p.tr:upper() .. "  •  " .. T("Study"),items)
     local count = #items
     page.onReturn = function()
-        record = Personal.find(p) or {}
+        items[1].detail = Topics.memberships(ctx,reader,p)
+        page._details = nil
         for i=#items,count+1,-1 do items[i] = nil end
         Study.shortcuts(ctx, p, items, previewReference)
     end
@@ -401,14 +414,8 @@ local function notes()
             items[#items+1] = {label=label(p) .. "  •  " .. p.tr:upper(),detail=p.note,run=function()
                 local function jump() open(p.tr,p.book,p.name,p.ch,p.v) end
                 N.menu(label(p),p.tr:upper(),{
-                    {label=T("Read note"),run=function() N.text(T("Note"),label(p),p.note) end},
-                    {label=T("Go to verse"),run=jump},
-                    {label=T("Edit note"),run=function()
-                        N.ask(T("Edit note"), p.note,256,function(value) update(p,p.marked,value) end)
-                    end},
-                    {label=T("Delete note"),run=function()
-                        N.confirm(T("Delete note"),label(p),function() update(p,p.marked,nil) end)
-                    end}
+                    {label=T("Edit note"),run=function() editNote(p) end},
+                    {label=T("Go to verse"),run=jump}
                 })
             end}
         end
@@ -480,7 +487,7 @@ local function downloads()
             end)
         end}
     end
-    items[#items+1] = Topics.entry(ctx,reader,previewReference)
+    items[#items+1] = Topics.entry(ctx,reader,jumpBookmark)
     items[#items+1] = {label=T("Commentary"),run=function() Study.downloads(ctx) end}
     N.menu(T("Downloads"),tr:upper() .. "  •  " .. T("Saved chapters") .. "  " .. #list,items)
 end
@@ -616,10 +623,7 @@ sleepMenu = function()
 end
 
 local function controls()
-    N.text("getBible",T("Reading controls"),
-        "← →   " .. T("Page") .. "\n↑ ↓   " .. T("Select a verse") ..
-        "\nOK   " .. T("Study") .. "  •  " .. T("Bookmarks") .. "  •  " .. T("Notes") ..
-        "\n" .. T("Back") .. "   " .. T("Menu") ..
+    N.text("getBible",T("Reading controls"),Buttons.guide(ctx) ..
         "\n\n" .. T("Downloads") .. "   Wi-Fi\n" .. T("Saved chapters") .. "   " .. T("Available offline"))
 end
 
@@ -655,7 +659,7 @@ settings = function()
         end},
         {label=T("Sleep screen"),run=sleepMenu},
         {label=T("Downloads"),run=downloads},
-        {label=T("Reading controls"),run=controls},
+        {label=T("Reading controls"),run=function() Buttons.open(ctx,controls) end},
         {label=T("About"),run=about},
     })
 end
@@ -667,7 +671,7 @@ mainMenu = function()
         {label=T("Translations"),run=function() catalogue(false) end},
         {label=T("Search"),run=search},
         {label=T("Bookmarks"),run=function()
-            Topics.bookmarks(ctx,reader,previewReference)
+            Topics.bookmarks(ctx,reader,jumpBookmark)
         end},
         {label=T("Notes"),run=notes},
         {label=T("Downloads"),run=downloads},
@@ -711,7 +715,7 @@ end
 function on_input(_, ev)
     if refreshing then Daily.cancel(); refreshing = false end
     local index = reader.index
-    local result = N.input(ev)
+    local result = N.input(Buttons.translate(ctx,ev))
     if reader.index ~= index then reader.fallback = nil end
     return result
 end

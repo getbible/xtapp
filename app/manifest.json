@@ -20,6 +20,8 @@
     { "name": "john3.json", "format": "json", "max_bytes": 32768 },
     { "name": "john3-notice.json", "format": "json", "max_bytes": 8192 },
     { "name": "book-names.json", "format": "json", "max_bytes": 4096 },
+    { "name": "topics.json", "format": "json", "max_bytes": 32768 },
+    { "name": "topic-names.tsv", "format": "tsv", "max_bytes": 98304 },
     { "name": "commentary-checksums.json", "format": "json", "max_bytes": 131072 },
     { "name": "languages.json", "format": "json", "max_bytes": 8192 },
     { "name": "ui-af.json", "format": "json", "max_bytes": 8192 },

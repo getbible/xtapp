@@ -51,7 +51,8 @@ local function label(g, f, x, y, w, text, bold, align, inverse)
 end
 
 local function metrics(ctx, g, s)
-    local width, height = g:size()
+    local width, height = ctx.screen.width, ctx.screen.height
+    if g then width, height = g:size() end
     local edge = ctx.screen.occlusion or {}
     local w = width - (edge.left or 0) - (edge.right or 0)
     local h = height - (edge.top or 0) - (edge.bottom or 0)
@@ -79,6 +80,32 @@ local function metrics(ctx, g, s)
 end
 
 local fill = {fill = true}
+
+-- The host paints the editable text and cursor inside this rectangle.
+-- Leave the entire bottom keyboard area free, including the candidate bar.
+function View.noteArea(ctx)
+    local keyboard = ctx.input.keyboard_h or 0
+    if not ctx.input.pointer or not ctx.input.edit or keyboard <= 0 then return end
+    local m = metrics(ctx,nil,{})
+    local bottom = min(m.footer,ctx.screen.height-keyboard)
+    local height = bottom - m.top - m.footHeight - 48
+    if height < m.normal.line_height then return end
+    return {x=m.x+10,y=m.top+10,w=m.w-20,h=height}
+end
+
+local function editor(g,m,s)
+    local field = s.field
+    g:rect(field.x-8,field.y-8,field.w+16,field.h+16,{radius=6})
+    local h = m.footHeight+6
+    local w = min(m.w*2//3,max(120,m.small:measure(s.action.label)+32))
+    local x,y = m.x+m.w-w,field.y+field.h+18
+    m.remove = {x=x,y=y,w=w,h=h}
+    g:rect(x,y,w,h,{radius=6})
+    local top = y+(h-m.small.line_height)//2
+    label(g,m.small,x+6,top,w-12,s.action.label,false,"center")
+    label(g,m.small,m.x,top,m.w-w-8,(s.bytes or 0).." / 256 B")
+end
+
 local function backButton(ctx, g, m)
     local right = m.x + m.w - m.button
     if ctx.input.pointer then
@@ -160,6 +187,20 @@ local function footer(g, m, caption, progress, total, prev, nextPage)
     label(g, m.small, x + side, cy - m.small.line_height // 2, m.w - 2 * side, caption, false, "center")
 end
 
+local function menuCapacity(m, lines, intro)
+    local gap = lines * (m.small.line_height + 2)
+    local content = m.normal.line_height + gap
+    local depth = max(54, content + (intro and 10 or m.pad))
+    return max(1, (m.bottom - m.top) // depth), gap
+end
+
+-- Size the first search request before drawing, using the same fonts,
+-- display occlusion and margins as the eventual result list.
+function View.menuCapacity(ctx, lines)
+    local count = menuCapacity(metrics(ctx, nil, {}), lines)
+    return count
+end
+
 local function menu(g, m, s)
     local n = #s.items
     s.index = clamp(s.index, n)
@@ -174,16 +215,16 @@ local function menu(g, m, s)
         end
     end
     -- A consistent row height across pages keeps touch targets in place.
-    if s._details == nil or s._items ~= s.items then
+    if not s.detailLines and (s._details == nil or s._items ~= s.items) then
         s._details, s._items = false, s.items
         for _, item in ipairs(s.items) do
             if item.detail and item.detail ~= "" then s._details = true; break end
         end
     end
-    local gap = s._details and m.small.line_height + 2 or 0
-    local content = m.normal.line_height + gap
-    local depth = max(54, content + (s.intro and 10 or m.pad))
-    local per = max(1, (m.bottom - m.top) // depth)
+    -- Reserve the same space before and after each verse preview arrives.
+    -- Touch targets must stay put while the network fills in the detail.
+    local lines = s.detailLines or (s._details and 1 or 0)
+    local per, gap = menuCapacity(m, lines, s.intro)
     local row = (m.bottom - m.top) // per
     local page = (s.index - 1) // per
     m.row, m.per, m.first = row, per, page * per + 1
@@ -192,7 +233,7 @@ local function menu(g, m, s)
         local item, active = s.items[i], i == s.index
         local y = m.top + (i - m.first) * row
         local detail = item.detail and item.detail ~= ""
-        local textY = y + (row - m.normal.line_height - (detail and gap or 0)) // 2
+        local textY = y + (row - m.normal.line_height - ((detail or s.detailLines) and gap or 0)) // 2
         local tx = m.x + m.pad
         local tw = m.w - m.pad * 2 - 20
         if active then
@@ -203,59 +244,116 @@ local function menu(g, m, s)
             g:rect(tx, y + row - 1, m.w - 2 * m.pad, 1, fill)
         end
         label(g, m.normal, tx, textY, tw, item.label, active, "left", active)
-        if detail then
+        if detail and s.detailLines then
+            local opts = {font=m.small, color=active and 0 or 15, wrap="word", line_gap=2, overflow="ellipsis"}
+            local top = textY + m.normal.line_height + 2
+            local text = slice(item.detail,1,2048)
+            local _, err = g:text_box(tx,top,tw,gap-2,text,opts)
+            if err == "invalid_argument" then g:text_box(tx,top,tw,gap-2,supported(text),opts) end
+        elseif detail then
             label(g, m.small, tx, textY + m.normal.line_height + 2, tw, item.detail, false, "left", active)
         end
     end
     if n == 0 then label(g, m.normal, m.x, m.top, m.w, T("No results")) end
     local pages = (n + per - 1) // per
-    footer(g, m, n > 0 and (page + 1) .. " / " .. pages or "", m.last, n, page > 0, page + 1 < pages)
+    local caption = n > 0 and (page + 1) .. " / " .. pages or ""
+    local progress, total = m.last, n
+    -- A result batch can span multiple physical screens. Show the visible
+    -- range within the entire search, independent of the request size.
+    if n > 0 and s.resultOffset ~= nil then
+        progress, total = s.resultOffset + m.last, s.resultTotal or 0
+        caption = (s.resultOffset + m.first) .. "–" .. progress
+        if total >= progress then caption = caption .. " / " .. total else total = 0 end
+    end
+    footer(g, m, caption, progress, total,
+        page > 0 or s.previous, page + 1 < pages or s.following)
 end
 
--- One line at a time lets a verse number share the preceding line in
--- paragraph mode. The same segments drive painting and touch hit testing.
--- The host breaks text on Unicode boundaries and returns the consumed bytes.
+-- Measure a single Scripture line. In paragraph mode its number can share
+-- the last line of the preceding verse if the first word will also fit.
+local function verseLine(m, s, flow, i, at, x, y)
+    local verse = s.verses[i]
+    local source = flow.safe[i] or verse.text
+    local height = m.body.line_height
+    local chunk = slice(source, at, 1024)
+    local marker = at == 1 and (m.small:measure(tostring(verse.id)) + 6) or 0
+    local inset = marker > 0 and marker + 4 or 0
+    if x > 0 then
+        local word = chunk:match("^%s*(%S+)") or ""
+        local minimum = min(m.body:measure(word) or m.w, m.w // 2)
+        if not s.paragraphs or verse.paragraph or x + inset + minimum > m.w then
+            x, y = 0, y + height + max(1, height // 18)
+            if y + height > m.bottom then return end
+        end
+    end
+    local width = m.w - x - inset
+    local _, _, used = m.body:layout(chunk, width, height, m.opts)
+    if not used then
+        source = supported(source)
+        flow.safe[i] = source
+        chunk = slice(source, at, 1024)
+        _, _, used = m.body:layout(chunk, width, height, m.opts)
+    end
+    if not used or used == 0 then
+        chunk = "[" .. T("Error") .. "]"
+        source, at, used = chunk, 1, #chunk
+    end
+    local row = {i=i, x=m.x+x, y=y, h=height, text=chunk:sub(1,used),
+                 marker=marker, inset=inset, width=width}
+    return row, at + used, #source
+end
+
+-- Personal text has its own layout and stays separate from the Scripture
+-- used for search, sharing and reading positions. The right margin allows
+-- for the slant of the last glyph, which doesn't affect the measured width.
+local function noteBlock(m, i, note, offset, y)
+    local face = m.noteStyle.font
+    local width = m.w - m.pad - (face.line_height + 4) // 5
+    local text = supported(note):sub(offset)
+    local _, height, used = face:layout(text, width, m.bottom - y, m.noteStyle)
+    if not used or used == 0 then return end
+    return {i=i, x=m.x, y=y, h=height, text=text:sub(1,used), note=true,
+            marker=0, inset=m.pad, width=width}, used < #text
+end
+
+-- A page start is a verse index and a byte offset. For a continuing note
+-- the offset counts past the verse's final byte. This lets rotation, page
+-- turns and restore reuse the same anchor without copying the note to state.
 local function passage(m, s, flow, start)
     local i, at = start[1], start[2]
     local x, y, rows = 0, m.top, {}
     local height = m.body.line_height
-    local gap = max(1, height // 18)
-    local stride = height + gap
+    local stride = height + max(1, height // 18)
+    m.noteStyle = {font=height > m.normal.line_height and m.normal or m.small,
+        italic=true, line_gap=2, wrap="word", overflow="clip"}
     while i <= #s.verses and y + height <= m.bottom do
         local verse = s.verses[i]
-        local source = flow.safe[i] or verse.text
-        local chunk = slice(source, at, 1024)
-        local marker = at == 1 and (m.small:measure(tostring(verse.id)) + 6) or 0
-        local inset = marker > 0 and marker + 4 or 0
-        if x > 0 then
-            local word = chunk:match("^%s*(%S+)") or ""
-            local minimum = min(m.body:measure(word) or m.w, m.w // 2)
-            if not s.paragraphs or verse.paragraph or x + inset + minimum > m.w then
-                x, y = 0, y + stride
-                if y + height > m.bottom then break end
+        local length = #(flow.safe[i] or verse.text)
+        local note = verse.note and verse.note ~= "" and verse.note
+        if at <= length or at == 1 then
+            local row, following, size = verseLine(m,s,flow,i,at,x,y)
+            if not row then break end
+            -- Don't strand the last line of a verse apart from its note.
+            if note and following > size and #rows > 0
+                and row.y + stride + 2 + m.noteStyle.font.line_height > m.bottom then break end
+            rows[#rows+1] = row
+            at, length = following, size
+            if at <= length or note then
+                x, y = 0, row.y + stride + (at > length and 2 or 0)
+            else
+                local ink = row.text:match("^%s*(.-)%s*$")
+                x = row.x - m.x + row.inset + (m.body:measure(ink) or row.width) + max(6, height // 4)
+                y = row.y
             end
         end
-        local width = m.w - x - inset
-        local _, _, used = m.body:layout(chunk, width, height, m.opts)
-        if not used then
-            source = supported(source)
-            flow.safe[i] = source
-            chunk = slice(source, at, 1024)
-            _, _, used = m.body:layout(chunk, width, height, m.opts)
-        end
-        if not used or used == 0 then
-            chunk = "[" .. T("Error") .. "]"
-            source, at, used = chunk, 1, #chunk
-        end
-        local part = chunk:sub(1, used)
-        rows[#rows + 1] = {i=i, x=m.x+x, y=y, h=height, text=part,
-                           marker=marker, inset=inset, width=width}
-        at = at + used
-        if at <= #source then
-            x, y = 0, y + stride
-        else
-            local ink = part:match("^%s*(.-)%s*$")
-            x = x + inset + (m.body:measure(ink) or width) + max(6, height // 4)
+        if at > length then
+            if note then
+                local row, more = noteBlock(m,i,note,at-length,y)
+                if not row then break end
+                rows[#rows+1] = row
+                if more then at = at + #row.text; break end
+                x, y = 0, y + row.h + m.lineGap
+            end
             i, at = i + 1, 1
         end
     end
@@ -411,7 +509,8 @@ local function document(g, m, s)
             local verse = s.verses[r.i]
             verseNumber(g, m, r, verse, s.index == r.i, daily[verse.id])
         end
-        g:text_box(r.x + r.inset, r.y, r.width, r.h, r.text, m.opts)
+        if r.note then g:rect(r.x + m.pad // 2, r.y + 1, 2, r.h - 2, fill) end
+        g:text_box(r.x + r.inset, r.y, r.width, r.h, r.text, r.note and m.noteStyle or m.opts)
     end
     local pageLabel = T("Page") .. " " .. s._flow.number
     if reading then
@@ -457,7 +556,8 @@ function View.draw(ctx, g, s)
         return require("loading").draw(ctx,g,m,s,label)
     end
     header(ctx, g, m, s)
-    if s.groups then require("search_view").draw(g, m, s, label)
+    if s.field then editor(g,m,s)
+    elseif s.groups then require("search_view").draw(g, m, s, label)
     elseif s.kind == "menu" then menu(g, m, s)
     elseif s.kind == "grid" then Grid.draw(g, m, s, label, footer)
     elseif s.kind == "link" then link(ctx, g, m, s)
@@ -469,6 +569,11 @@ local function turn(s, m, delta, byRow)
         s.keyFocus = true
         s.index = clamp(s.index + delta, #s.items)
     elseif s.kind == "menu" then
+        -- Fetch an adjacent result batch only at the corresponding edge.
+        -- Up/down move by item, whereas arrows and swipes move by screen.
+        local first, last = byRow and s.index or m.first, byRow and s.index or m.last
+        if delta < 0 and first == 1 and s.previous then s.previous(); return end
+        if delta > 0 and last == #s.items and s.following then s.following(); return end
         if not byRow and ((delta > 0 and m.last == #s.items) or (delta < 0 and m.first == 1)) then
             return
         end
@@ -517,6 +622,9 @@ local function tap(s, m, x, y)
             return "books"
         end
         if x >= m.x + m.w - m.button - 8 then return "back" end
+    elseif m.remove then
+        local r = m.remove
+        if x>=r.x and x<r.x+r.w and y>=r.y and y<r.y+r.h then return "action" end
     elseif m.targets then
         for i,box in ipairs(m.targets) do
             if x >= box.x and y >= box.y and x < box.x+box.w and y < box.y+box.h then
@@ -546,7 +654,8 @@ local function tap(s, m, x, y)
     elseif s.kind == "reader" and m.rows then
         for j,r in ipairs(m.rows) do
             local following = m.rows[j+1]
-            if y >= r.y and y < r.y + r.h + max(1, r.h // 18)
+            local gap = r.note and m.lineGap or max(1, r.h // 18)
+            if y >= r.y and y < r.y + r.h + gap
                 and (not following or following.y ~= r.y or x < following.x - 3) then
                 s.index = r.i
                 return "select"
@@ -570,6 +679,7 @@ function View.input(ctx, ev, s)
     local action
     if ev.type == "key" and ev.phase == "down" then
         local key = ev.key
+        if s.field then return "handled" end
         if key == "ok" then
             if s.kind == "link" then return "back" end
             if s.focus then return "reference", s.focus end

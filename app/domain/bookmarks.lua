@@ -186,6 +186,27 @@ function B.contains(topic, verse)
     return contains(topic.verses,verse)
 end
 
+-- The verse menu only needs the matching names. Look up explicit edits
+-- first (false hides a public entry) instead of sorting every topic again.
+function B.names(ctx,rows,p)
+    local data = read(ctx)
+    local key = keyFor(p)
+    local names,seen = {},{}
+    if not data or not key then return names end
+    for _,row in ipairs(rows) do
+        local edit = data.topics[row.id]
+        local included = edit and edit.refs[key]
+        if included == nil then included = contains(row.verses,p) end
+        if included then names[#names+1] = row.name end
+        seen[row.id] = true
+    end
+    for id,edit in pairs(data.topics) do
+        if not seen[id] and edit.refs[key] then names[#names+1] = edit.name end
+    end
+    table.sort(names)
+    return names
+end
+
 function B.toggle(ctx, topic, verse)
     local data, err = read(ctx)
     if not data then return nil, err end

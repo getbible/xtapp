@@ -5,6 +5,7 @@ local Topics = {}
 local ROOT = "https://bookmarks.getbible.net/v1/"
 local FILE = "topics-v1.json"
 local active
+local cachedRows = setmetatable({}, {__mode="v"})
 
 function Topics.cancel()
     local op = active
@@ -18,6 +19,7 @@ end
 
 function Topics.remove(ctx)
     Topics.cancel()
+    cachedRows.rows = nil
     return ctx.storage:remove(FILE)
 end
 
@@ -56,17 +58,73 @@ end
 -- The API uses lower-case locale codes. Match the reader's English fallback
 -- on devices that cannot render right-to-left text.
 local rtl = {ar=true, cop=true, hbo=true, he=true, prs=true, syr=true}
+-- Use the same language families as getbible/robot's bookmark-locales.js
+-- when an older edition has no locale of its own.
+local family = {cu="ru",got="de",grc="el",ppk="id",rmq="es",tsg="tl"}
 local function language(index, lang)
     if type(lang) ~= "string" or not lang:match("^[a-zA-Z%-]+$") then return end
     lang = lang:lower()
     local base = lang:match("^[a-z]+")
-    if base == "en" or rtl[base] then return end
+    if not base or base == "en" or rtl[base] then return end
+    -- Older cached indexes can advertise only English. The bundled
+    -- names are independent of which locales the server advertised.
+    if not index then
+        if lang == "zh-hant" then return lang end
+        return family[base] or base
+    end
     local fallback
     for _, code in ipairs(index.locales) do
         if code == lang then return code end
-        if code == base then fallback = code end
+        if code == base or (not fallback and code == family[base]) then fallback = code end
     end
     return fallback
+end
+
+-- The packaged copy uses the same public IDs as the Telegram reader.
+-- Decode just the selected row of names, so unused languages never occupy
+-- the JSON heap. IDs survive a changed public order or a renamed topic.
+local function labels(ctx, code)
+    if not code then return {} end
+    local raw = ctx.package:read("topic-names.tsv")
+    local line = raw and raw:match("\n" .. code:gsub("%-","%%-") .. "\t([^\n]+)")
+    if not line then return {} end
+    local nextName, names = line:gmatch("[^\t]+"), {}
+    for id in raw:match("^[^\n]+"):gmatch("[^\t]+") do names[id] = nextName() end
+    return names
+end
+
+local function snapshot(ctx)
+    local raw, err = ctx.storage:read(FILE)
+    local saved = raw and ctx.json:decode(raw)
+    if type(saved) == "table" and validIndex(saved.index) and type(saved.names) == "table"
+        and validTopics(saved.index, saved.topics) then return saved,err end
+    return nil,err
+end
+
+local function localizedRows(ctx, data, lang)
+    local code = language(data.index,lang)
+    local pack = data.names[code]
+    local names = type(pack) == "table" and type(pack.topics) == "table" and pack.topics or {}
+    local fallback = labels(ctx,language(nil,lang))
+    local rows = {}
+    for i,t in ipairs(data.topics) do
+        local name = names[t.id] or fallback[t.id]
+        rows[i] = {id=t.id, english=t.name, name=text(name) and name or t.name, verses=t.verses}
+    end
+    table.sort(rows, function(a,b)
+        if a.name == b.name then return a.id < b.id end
+        return a.name < b.name
+    end)
+    cachedRows.ctx,cachedRows.lang,cachedRows.rows = ctx,lang,rows
+    return rows
+end
+
+-- A verse menu must be able to show the existing assignments immediately,
+-- including before the first connection or after removing downloaded updates.
+function Topics.current(ctx,lang)
+    if cachedRows.ctx == ctx and cachedRows.lang == lang and cachedRows.rows then return cachedRows.rows end
+    local data = snapshot(ctx) or ctx.json:decode(ctx.package:read("topics.json"))
+    return localizedRows(ctx,data,lang)
 end
 
 local function request(op, path, done, retries)
@@ -95,10 +153,7 @@ function Topics.get(ctx, lang, offline, callback, refresh)
     local op = {ctx=ctx}
     active = op
     if ctx.budget then ctx.budget:extend() end
-    local raw, err = ctx.storage:read(FILE)
-    local saved = raw and ctx.json:decode(raw)
-    if type(saved) ~= "table" or not validIndex(saved.index) or type(saved.names) ~= "table"
-        or not validTopics(saved.index, saved.topics) then saved = nil end
+    local saved, err = snapshot(ctx)
     local checked
     local function finish(data, warning, changed)
         active = nil
@@ -110,18 +165,7 @@ function Topics.get(ctx, lang, offline, callback, refresh)
                 warning = "Unable to save"
             end
         end
-        local pack = data.names[language(data.index, lang)]
-        local names = type(pack) == "table" and type(pack.topics) == "table" and pack.topics or {}
-        local rows = {}
-        for i, t in ipairs(data.topics) do
-            local name = names[t.id]
-            rows[i] = {id=t.id, english=t.name, name=text(name) and name or t.name, verses=t.verses}
-        end
-        table.sort(rows, function(a, b)
-            if a.name == b.name then return a.id < b.id end
-            return a.name < b.name
-        end)
-        callback(rows, warning, not changed)
+        callback(localizedRows(ctx,data,lang), warning, not changed)
     end
     if offline or not ctx.net or ctx.lock or (saved and not refresh and not connected(ctx)) then
         if saved then return finish(saved) end
