@@ -28,12 +28,14 @@ local function main(n, expected)
     key("back", "Books and chapters")
     pick(n, expected)
 end
-local root = "https://api.getbible.net/v3/"
+local root = "https://api.getbible.net/v2/"
 local function api(name, value)
     ctx.responses[root .. name .. ".json"] = json.encode(value)
 end
-api("translations", {kjv={abbreviation="kjv", translation="King James Version", language="English"},
-                     ab={abbreviation="ab", translation="Alternate", language="English"}})
+ctx.responses[root .. "translations.txt"] = "abbreviation\ttranslation\tlanguage\tsha\n" ..
+    "kjv\tKing James Version\tEnglish\tabc123\nab\tAlternate\tEnglish\tdef456\n"
+api("translations",{ab={abbreviation="ab",distribution_license="Test terms",
+    distribution_about="Alternate attribution",distribution_source="Publisher"}})
 for _, tr in ipairs({"kjv","ab"}) do
     api(tr .. "/books", {["43"]={nr=43,name="John",abbreviation=tr},["44"]={nr=44,name="Acts",abbreviation=tr}})
     for _, b in ipairs({43,44}) do
@@ -72,11 +74,14 @@ on_leave()
 assert(ctx.state.last.v == 1 and ctx:save_state())
 on_load(ctx)
 render("John 3")
-main(5,"Updated note")
+main(5,"My bookmarks")
+pick(1,"Updated note")
 pick(1,"Nicodemus")
 key("ok")
 pick(1,"John 3")
-main(5,"Select a verse")
+main(5,"Global bookmarks")
+pick(1,"Select a verse")
+key("back","Global bookmarks")
 key("back")
 key("back")
 main(6,"Updated note")
@@ -114,7 +119,7 @@ main(7)
 pick(1,"John 5")
 main(7,"Saved chapters")
 pick(2,"John")
-pick(2,"Acts 3")
+pick(2,"Chapters")
 pick(1,"Acts 3")
 assert(ctx.requests == req, "Opening a saved chapter used the network")
 main(4)
@@ -128,7 +133,7 @@ render("Acts 3")
 assert(ctx.requests == req)
 main(7)
 pick(1)
-ctx.responses["https://search.getbible.net/v3/ab?q=a%20word&limit=10&offset=0"] = json.encode({
+ctx.responses["https://search.getbible.net/v2/ab?q=a%20word&limit=10&offset=0"] = json.encode({
     query={has_more=false},results={ab_43_5={abbreviation="ab",book_name="John",book_nr=43,chapter=5,
         verses={{verse=7,text="Sample result"}}}}
 })
@@ -138,13 +143,15 @@ input("a word","Sample result")
 pick(1,"John 5")
 key("ok","John 5:7")
 key("back")
-main(8,"Text size")
+main(9,"Settings")
+pick(1,"Text size")
 pick(3,"John 5")
 assert(ctx.state.size == 30)
-main(9,"One verse per line")
+main(9,"Settings")
+pick(2,"One verse per line")
 pick(2,"John 5")
 assert(ctx.state.paragraphs==true)
-main(13)
+main(10)
 assert(ctx.closed)
 
 -- Fresh touch-only X6, no key emulation.

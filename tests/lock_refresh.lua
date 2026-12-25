@@ -11,7 +11,7 @@ local function forbidden() error("Unexpected lock-screen side effect") end
 ctx.invalidate, ctx.save_state = forbidden, forbidden
 
 local feed = "https://raw.githubusercontent.com/trueChristian/daily-scripture/refs/heads/master/README.json"
-local api = "https://api.getbible.net/v3/kjv/"
+local api = "https://api.getbible.net/v2/kjv/"
 ctx.responses[feed] = [[{"date":"2026-12-25","name":"John 1:1-2"}]]
 ctx.responses[api.."books.json"] = [[{"43":{"nr":43,"name":"John","abbreviation":"kjv"}}]]
 ctx.responses[api.."43/1.json"] = [[{"abbreviation":"kjv","book_nr":43,"chapter":1,
@@ -95,7 +95,7 @@ assert(ctx.requests == 7 and ctx.state.last.tr == "aov" and ctx.state.last.v == 
 
 -- Changing the translation in the same retry window must show only that
 -- translation, and today's KJV coordinates avoid another feed request.
-local aov = "https://api.getbible.net/v3/aov/"
+local aov = "https://api.getbible.net/v2/aov/"
 ctx.responses[aov.."books.json"] = [[{"43":{"nr":43,"name":"Johannes","abbreviation":"aov"}}]]
 ctx.responses[aov.."43/1.json"] = [[{"abbreviation":"aov","book_nr":43,"chapter":1,
     "verses":[{"verse":1,"text":"Eerste."},{"verse":2,"text":"Tweede."}]}]]

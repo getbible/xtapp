@@ -44,9 +44,22 @@ if arg[1] then
     for _, module in ipairs({"tsk", "mhcc", "mhc", "barnes"}) do
         sample(COMM, module .. "/43/3")
         local verse = module == "mhcc" and 2 or 16
-        local answer = assert(run(Study.comment, module, "43", 3, verse, false))
-        assert(#answer > 0)
-        assert(run(Study.comment, module, "43", 3, verse, true) == answer)
+        local answer, err, cached, refs = run(Study.comment, module, "43", 3, verse, false)
+        assert(answer and #answer > 0 and not err and not cached and #refs > 0)
+        local seen = {}
+        for _, ref in ipairs(refs) do
+            local id = ref.book .. "/" .. ref.ch .. "/" .. table.concat(ref.verses or {ref.v}, ",")
+            assert(not seen[id] and ref.label ~= "")
+            seen[id] = true
+        end
+        local saved, _, hit, links = run(Study.comment, module, "43", 3, verse, true)
+        assert(saved == answer and hit and #links == #refs)
+        for i, ref in ipairs(refs) do
+            assert(links[i].book == ref.book and links[i].ch == ref.ch
+                and links[i].v == ref.v and links[i].label == ref.label)
+            assert(table.concat(links[i].verses or {}, ",") == table.concat(ref.verses or {}, ","))
+        end
+        print(module, #refs, refs[1].label)
     end
     print("study: verified live v1 sample files")
     return
@@ -64,9 +77,23 @@ fixtures[DICT .. "lex/index.json"] = first .. ("a"):rep(32767 - #first) .. [[\"}
 fixtures[DICT .. "lex/H0430.json"] = [[{"schema":"getbible-dictionary-entry-v1","dictionary":"lex","id":"H0430","text":"God"}]]
 fixtures[DICT .. "lex/second%20entry.json"] = [[{"schema":"getbible-dictionary-entry-v1","dictionary":"lex","id":"second entry","text":"A second sense"}]]
 fixtures[COMM .. "study/43/3.json"] = [[{"schema":"getbible-commentary-chapter-v1","commentary":"study","book":43,"chapter":3,
-"entries":[{"book":43,"chapter":3,"verse":0,"text":"Introduction"},
-{"book":43,"chapter":3,"verse":14,"verses":[14,15,16],"text":"Range with } and [","references":[{"verse":1}]},
-{"book":43,"chapter":3,"verse":16,"text":"Another note."}]}]]
+"entries":[{"book":43,"chapter":3,"verse":0,"text":"Introduction","references":[
+  {"book":1,"chapter":1,"verse":1,"ref":"Genesis 1:1"}]},
+{"book":43,"chapter":3,"verse":2,"verses":[2,3],"text":"Unrelated","references":[
+  {"book":43,"chapter":3,"verse":7,"ref":"John 3:7"}]},
+{"book":43,"chapter":3,"references":[
+  {"book":42,"chapter":2,"verse":14,"ref":"Luke 2:14","text":"Lu 2:14; Ro 5:8","verses":[14]},
+  {"book":45,"chapter":5,"verse":8,"ref":"Romans 5:8","text":"Lu 2:14; Ro 5:8"},
+  {"verse":1},null,{"book":"../a","chapter":3,"verse":16},
+  {"book":43,"chapter":0,"verse":16},{"book":43,"chapter":3,"verse":-1}],
+  "verse":14,"verses":[14,15,16],"text":"Range with } and ["},
+{"book":43,"chapter":3,"verse":16,"text":"Another note.","references":[
+  {"book":42,"chapter":2,"verse":14,"ref":"Repeated target"},
+  {"book":47,"chapter":5,"verse":19,"ref":"2 Corinthians 5:19-21","verses":[19,20,21]},
+  {"book":62,"chapter":4,"verse":9,"ref":"1 John 4:9-10,19","verses":[9,10,19,19,0,-1,8.25,"11"]},
+  {"book":62,"chapter":4,"verse":9,"ref":"Duplicate set","verses":[9,19,10]},
+  {"book":62,"chapter":4,"verse":9,"ref":"1 John 4:9-10","verses":[9,10]},
+  {"book":62,"chapter":4,"verse":9,"ref":"1 John 4:9","verses":[9,9,-2]}]}]}]]
 
 local miss, err = run(Study.dictionaries, true)
 assert(not miss and err and ctx.requests == 0)
@@ -76,8 +103,16 @@ assert(run(Study.dictionaries, false)[1].strong_prefix == "H")
 assert(run(Study.commentaries, false)[1].id == "study")
 assert(run(Study.lookup, "lex", "H430", false) == "God")
 assert(run(Study.lookup, "lex", "Elohim", false) == "God\n\nA second sense")
-local answer = assert(run(Study.comment, "study", "43", 3, 16, false))
+local answer, reason, hit, refs = run(Study.comment, "study", "43", 3, 16, false)
 assert(answer == "Range with } and [\n\nAnother note.")
+assert(not reason and not hit and #refs == 6)
+assert(refs[1].label == "Luke 2:14" and refs[1].book == "42" and refs[1].ch == 2 and refs[1].v == 14)
+assert(not refs[1].verses and refs[2].label == "Romans 5:8")
+assert(refs[3].label == "2 Corinthians 5:19-21" and refs[3].v == 19)
+assert(table.concat(refs[3].verses, ",") == "19,20,21")
+assert(refs[4].label == "1 John 4:9-10,19" and table.concat(refs[4].verses, ",") == "9,10,19")
+assert(table.concat(refs[5].verses, ",") == "9,10")
+assert(refs[6].v == 9 and not refs[6].verses)
 assert(not run(Study.comment, "study", "43", 3, 17, false))
 assert(not run(Study.comment, "study", "43", 4, 1, false))
 assert(not ctx.files:exists("getbible-study-response.json"))
@@ -85,12 +120,25 @@ local count = ctx.requests
 assert(run(Study.lookup, "lex", "h0430", true) == "God")
 assert(run(Study.dictionaries, true)[1].id == "lex")
 assert(run(Study.commentaries, true)[1].name == "Study")
-local offline, _, cached = run(Study.comment, "study", "43", 3, 16, true)
-assert(offline == answer and cached)
+local offline, _, cached, saved = run(Study.comment, "study", "43", 3, 16, true)
+assert(offline == answer and cached and #saved == 6 and saved[2].label == "Romans 5:8")
+assert(table.concat(saved[4].verses, ",") == "9,10,19")
 assert(not run(Study.lookup, "lex", "unknown", true))
 assert(not run(Study.comment, "study", "43", 2, 1, true))
 assert(not run(Study.lookup, "../invalid", "word", false))
 assert(ctx.requests == count)
+-- A text-only slot from an earlier build still works offline. Reading that
+-- commentary online upgrades it without evicting a different cached entry.
+local previous = ctx.storage:read("study-v1-index")
+local key = "c/study/43/3/16"
+for i, id in ipairs(ctx.json:decode(previous).keys) do
+    if id == key then assert(ctx.storage:write("study-v1-" .. i, key .. "\n" .. answer)) end
+end
+local old, _, legacy, none = run(Study.comment, "study", "43", 3, 16, true)
+assert(old == answer and legacy and #none == 0 and ctx.requests == count)
+local updated, _, stale, restored = run(Study.comment, "study", "43", 3, 16, false)
+assert(updated == answer and not stale and #restored == 6 and ctx.requests == count + 1)
+assert(ctx.json:decode(ctx.storage:read("study-v1-index")).next == ctx.json:decode(previous).next)
 Study.lookup(ctx, "other", "word", false, function() error("cancelled callback") end)
 Study.cancel()
 ctx:drain()
@@ -98,8 +146,8 @@ fixtures[COMM .. "bad/43/3.json"] = fixtures[COMM .. "study/43/3.json"]
 assert(not run(Study.comment, "bad", "43", 3, 16, false))
 assert(not run(Study.comment, "bad", "43", 3, 16, true))
 ctx.storage.failWrite = true
-local online, warning = run(Study.comment, "study", "43", 3, 15, false)
-assert(online == "Range with } and [" and warning:find("offline"))
+local online, warning, _, links = run(Study.comment, "study", "43", 3, 15, false)
+assert(online == "Range with } and [" and warning:find("offline") and #links == 2)
 assert(not run(Study.comment, "study", "43", 3, 15, true))
 assert(run(Study.comment, "study", "43", 3, 16, true) == answer)
 

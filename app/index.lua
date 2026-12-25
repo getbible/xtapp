@@ -2,6 +2,7 @@ local Bible = require("domain.bible")
 local Jobs = require("domain.jobs")
 local Personal = require("domain.personal")
 local Study = require("study_menu")
+local Topics = require("topic_menu")
 local View = require("view")
 local N = require("navigation")
 
@@ -9,7 +10,7 @@ local Daily = require("domain.daily")
 local I = require("domain.i18n")
 local T = I.t
 local ctx, state, reader, refreshing
-local mainMenu, verseMenu, open, adjacent, sleepMenu, setFavorite, refreshSleepScreen
+local mainMenu, settings, navigate, verseMenu, open, adjacent, sleepMenu, setFavorite, refreshSleepScreen
 
 local function starter()
     local bytes = ctx.package:read("john3.json")
@@ -46,6 +47,8 @@ local function display(tr, book, name, ch, verses, v, last, daily)
               ch=ch, verses=verses, index=target or 1, lastPage=last, daily=daily, lang=lang}
     reader.handle = function(action)
         if action == "menu" then mainMenu()
+        elseif action == "settings" then settings()
+        elseif action == "books" then navigate()
         elseif action == "select" then verseMenu(ref())
         elseif action == "prev" or action == "next" then adjacent(action == "next" and 1 or -1) end
     end
@@ -67,15 +70,62 @@ open = function(tr, book, name, ch, v, last, loaded)
     end, show, Bible.cancel)
 end
 
+-- A reference opens over the source list. Back restores its selection and
+-- the prior reading position. Only an explicit jump changes that position.
+local function previewReference(link)
+    local tr = reader.tr
+    local function preview(verses)
+        local name = verses[1].bookName or link.name or link.label:match("^(.-) %d+:") or "#" .. link.book
+        local lines = {}
+        for _, id in ipairs(link.verses or {link.v}) do
+            local i = find(verses, id)
+            if not i then return N.text(link.label, tr:upper(), T("No results")) end
+            lines[#lines+1] = id .. "  " .. verses[i].text
+        end
+        N.text(link.label, tr:upper(), table.concat(lines, "\n"), {label=T("Go to verse"), run=function()
+            display(tr, link.book, name, link.ch, verses, link.v)
+        end})
+    end
+    if link.book == reader.book and link.ch == reader.ch then
+        link.name = reader.name
+        return preview(reader.verses)
+    end
+    if tr == "kjv" and link.book == "43" and link.ch == 3 and not Bible.cached(ctx,tr,"43",3) then
+        link.name = "John"
+        return preview(starter())
+    end
+    N.wait(link.label, function(cb)
+        Bible.verses(ctx, tr, link.book, link.ch, state.offline, cb)
+    end, preview, Bible.cancel)
+end
+
 local function books(tr, success)
     N.wait(tr:upper() .. " • " .. T("Books"), function(cb)
-        Bible.books(ctx, tr, state.offline, cb)
+        Bible.books(ctx, tr, state.offline, function(rows,err,cached)
+            if rows or err ~= "Unavailable offline" then return cb(rows,err,cached) end
+            local saved = {}
+            for _, r in ipairs(Jobs.saved(ctx,tr)) do
+                if not saved[1] or saved[#saved].id ~= r.book then
+                    saved[#saved+1] = {id=r.book, name=r.name}
+                end
+            end
+            if #saved == 0 then return cb(nil,err) end
+            cb(saved,nil,true)
+        end)
     end, success, Bible.cancel)
 end
 
 local function chapters(tr, book, success)
     N.wait(book.name, function(cb)
-        Bible.chapters(ctx, tr, book.id, state.offline, cb)
+        Bible.chapters(ctx, tr, book.id, state.offline, function(rows,err,cached)
+            if rows or err ~= "Unavailable offline" then return cb(rows,err,cached) end
+            local saved = {}
+            for _, r in ipairs(Jobs.saved(ctx,tr)) do
+                if r.book == book.id then saved[#saved+1] = {id=r.ch} end
+            end
+            if #saved == 0 then return cb(nil,err) end
+            cb(saved,nil,true)
+        end)
     end, function(rows)
         if #rows == 0 then return N.error("This book has no chapters.") end
         success(rows)
@@ -87,30 +137,56 @@ local function chooseChapter(tr, book, rows)
     for _, row in ipairs(rows) do
         local cached = Bible.cached(ctx, tr, book.id, row.id)
             or (tr == "kjv" and book.id == "43" and row.id == 3)
-        items[#items+1] = {label=book.name .. " " .. row.id .. (cached and "   • " .. T("Saved locally") or ""),
+        items[#items+1] = {label=tostring(row.id), saved=cached,
             run=function() open(tr, book.id, book.name, row.id) end}
     end
-    N.menu(book.name, tr:upper() .. "  •  " .. T("Chapters"), items, book.id == reader.book and find(rows,reader.ch) or 1)
+    N.grid(book.name, tr:upper() .. "  •  " .. T("Chapters"), items,
+        book.id == reader.book and find(rows,reader.ch) or 1, true)
 end
 
-local function chooseBook(tr, rows, filter)
-    local items = {{label=T("Find a book"), run=function()
-        N.ask(T("Find a book"), "", 64, function(query)
-            if filter then N.back() end
-            chooseBook(tr, rows, query:lower())
-        end)
-    end}}
-    local selected = 1
+local function chooseBook(tr, rows)
+    local function selectBook(book)
+        chapters(tr, book, function(list) chooseChapter(tr,book,list) end)
+    end
+    local function grid(title, books)
+        if #books == 0 then return N.error("No results") end
+        local items = {}
+        for i, book in ipairs(books) do
+            items[i] = {label=book.name, run=function() selectBook(book) end}
+        end
+        N.grid(title, tr:upper() .. "  •  " .. #books, items, find(books,reader.book))
+    end
+    local groups = {{},{},{}}
     for _, book in ipairs(rows) do
-        if not filter or book.name:lower():find(filter,1,true) then
-            items[#items+1] = {label=book.name, run=function()
-                chapters(tr, book, function(list) chooseChapter(tr,book,list) end)
-            end}
-            if book.id == reader.book then selected = #items end
+        local n = tonumber(book.id)
+        local group = groups[n <= 39 and 1 or n <= 66 and 2 or 3]
+        group[#group+1] = book
+    end
+    local items = {}
+    local current = rows[find(rows,reader.book)]
+    if current then
+        items[1] = {label=current.name .. "  •  " .. T("Chapters"), run=function() selectBook(current) end}
+    end
+    for i, title in ipairs({T("Old Testament"), T("New Testament"), T("Other books")}) do
+        local group = groups[i]
+        if #group > 0 then
+            items[#items+1] = {label=title .. "  •  " .. #group, run=function() grid(title,group) end}
         end
     end
-    if #items == 1 then return N.error("No results") end
-    N.menu(T("Books"), tr:upper() .. "  •  " .. (#items-1), items, selected)
+    items[#items+1] = {label=T("Find a book"), run=function()
+        N.ask(T("Find a book"), "", 64, function(q)
+            local results = {}
+            for _, book in ipairs(rows) do
+                if book.name:lower():find(q:lower(),1,true) then results[#results+1] = book end
+            end
+            grid(T("Books"),results)
+        end)
+    end}
+    N.menu(T("Books and chapters"), tr:upper(), items)
+end
+
+navigate = function()
+    books(reader.tr, function(rows) chooseBook(reader.tr, rows) end)
 end
 
 adjacent = function(direction)
@@ -147,6 +223,38 @@ local function switch(tr)
     end)
 end
 
+local function notice(t, cb)
+    -- John 3 is the only bundled chapter. Its attribution travels with it.
+    if t.id == "kjv" then
+        local bundled = ctx.json:decode(ctx.package:read("john3-notice.json"))
+        if not t.sha or t.sha == bundled.sha then return cb(bundled,nil,true) end
+    end
+    Bible.notice(ctx,t,state.offline,cb)
+end
+
+local function details(t)
+    N.wait(T("License"), function(cb) notice(t,cb) end,function(row)
+        local function field(s)
+            if type(s) == "string" and s:find("%S") then
+                return (s:gsub("\\par%s*", "\n"):gsub("^%s+",""):gsub("%s+$",""))
+            end
+        end
+        local lines = {T("License"), field(row.license) or T("License not specified")}
+        for _, key in ipairs({"about","source"}) do
+            local value = field(row[key])
+            if value then
+                lines[#lines+1] = ""
+                if key == "source" then lines[#lines+1] = T("Source") end
+                lines[#lines+1] = value
+            end
+        end
+        local version = t.id:upper() .. "  •  SWORD"
+        if field(row.version) then version = version .. " " .. row.version end
+        if field(row.date) then version = version .. "  •  " .. row.date end
+        N.text(t.name,version,table.concat(lines,"\n"))
+    end,Bible.cancel)
+end
+
 local function translations(rows, filter)
     local items = {{label=T("Search translations"), detail=T("Language") .. "  •  KJV, AOV, …", run=function()
         N.ask(T("Search"), "", 64, function(q)
@@ -155,7 +263,7 @@ local function translations(rows, filter)
         end)
     end}}
     for _, t in ipairs(rows) do
-        local desc = t.id:upper() .. "  •  " .. t.language
+        local desc = t.id:upper() .. (t.language ~= "" and "  •  " .. t.language or "")
         if not filter or (t.name .. " " .. desc):lower():find(filter,1,true) then
             items[#items+1] = {label=t.name, detail=desc, run=function()
                 N.menu(t.name, desc, {
@@ -163,10 +271,8 @@ local function translations(rows, filter)
                     {label=T("Books"),run=function()
                         books(t.id,function(list) chooseBook(t.id,list) end)
                     end},
-                    {label=T("Translation details"),run=function()
-                        N.text(t.name,desc,(t.license or T("Source")) ..
-                            "\n\nhttps://api.getbible.net/v3/" .. t.id .. "/books.json")
-                    end}
+                    {label=T("Translation details"), detail=T("License") .. "  •  " .. T("Source"),
+                        run=function() details(t) end}
                 })
             end}
         end
@@ -177,7 +283,14 @@ end
 
 local function catalogue(refresh)
     N.wait(T("Translations"),function(cb)
-        Bible.translations(ctx,state.offline,cb,refresh)
+        Bible.translations(ctx,state.offline,function(rows,err,cached)
+            if not rows and (state.offline or not ctx.net) then
+                rows = {{id="kjv", name="King James Version", language="English"}}
+                if reader.tr ~= "kjv" then rows[2] = {id=reader.tr, name=reader.tr:upper(), language=""} end
+                return cb(rows,nil,true)
+            end
+            cb(rows,err,cached)
+        end,refresh)
     end,function(rows) I.register(ctx, rows); translations(rows) end,Bible.cancel)
 end
 
@@ -199,10 +312,13 @@ verseMenu = function(p)
             N.ask(T("Note"),"",256,function(value) update(p,record.marked,value) end)
         end},
         {label=T("Dictionary"), run=function() Study.dictionary(ctx,v) end},
-        {label=T("Commentary"), run=function() Study.comment(ctx,p) end},
+        {label=T("Commentary"), run=function() Study.comment(ctx,p,previewReference) end},
         {label=T("Translations"), run=function() catalogue(false) end},
         {label=T("Set as favorite"),run=function() setFavorite(p,v) end}
     }
+    items[#items+1] = {label=T("Global bookmarks"), run=function()
+        Topics.open(ctx, reader, previewReference, p)
+    end}
     if record.note then
         items[#items+1] = {label=T("Edit note"),run=function()
             N.ask(T("Edit note"),record.note,256,function(value) update(p,record.marked,value) end)
@@ -211,7 +327,13 @@ verseMenu = function(p)
             N.confirm(T("Delete note"),label(p),function() update(p,record.marked,nil) end)
         end}
     end
-    N.menu(label(p), p.tr:upper() .. "  •  " .. T("Study"),items)
+    local page = N.menu(label(p), p.tr:upper() .. "  •  " .. T("Study"),items)
+    local count = #items
+    page.onReturn = function()
+        for i=#items,count+1,-1 do items[i] = nil end
+        Study.shortcuts(ctx, p, items, previewReference)
+    end
+    page.onReturn()
 end
 
 local function saved(notes)
@@ -236,7 +358,7 @@ local function saved(notes)
             end}
         end
     end
-    local title = notes and T("Notes") or T("Bookmarks")
+    local title = notes and T("Notes") or T("My bookmarks")
     if #items == 0 then return N.text(title,T("Nothing saved yet"),T("Select a verse")) end
     N.menu(title, #items .. "  •  " .. T("Saved locally"),items)
 end
@@ -246,10 +368,20 @@ local function download(currentBook)
     local title = currentBook and reader.name or tr:upper()
     N.confirm(T("Download") .. "  •  " .. title, T("Keep the app open") .. "  •  Wi-Fi",function()
         N.wait(T("Download") .. "  •  " .. title, function(cb,progress)
-            Jobs.download(ctx,tr,currentBook and reader.book,cb,progress)
-        end, function(count)
+            Jobs.download(ctx,tr,currentBook and reader.book,function(count,err)
+                if not count then return cb(nil,err) end
+                -- Only the downloaded edition needs its notice available offline.
+                Bible.translations(ctx,true,function(rows)
+                    local edition = rows and rows[find(rows,tr)]
+                    if not edition then return cb(count,nil,false) end
+                    notice(edition,function(row,warning) cb(count,nil,row ~= nil and not warning) end)
+                end)
+            end,progress)
+        end, function(count,hasNotice)
             resume()
-            N.text(title,T("Download complete"),T("Chapters") .. "  " .. count .. "\n" .. T("Available offline"))
+            local message = T("Chapters") .. "  " .. count .. "\n" .. T("Available offline")
+            if not hasNotice then message = message .. "\n\n" .. T("License") .. "  •  " .. T("Unavailable offline") end
+            N.text(title,T("Download complete"),message)
         end, Jobs.cancel)
     end)
 end
@@ -295,6 +427,7 @@ local function downloads()
             end)
         end}
     end
+    items[#items+1] = Topics.entry(ctx,reader,previewReference)
     N.menu(T("Downloads"),tr:upper() .. "  •  " .. T("Saved chapters") .. "  " .. #list,items)
 end
 
@@ -352,13 +485,13 @@ end
 local function goToVerse()
     local items = {}
     for i,v in ipairs(reader.verses) do
-        items[i] = {label=T("Verse {verse}",{verse=v.id}),detail=v.text,run=function()
+        items[i] = {label=tostring(v.id), saved=v.marked,run=function()
             reader.index, reader.fallback = i, nil
             reader._flow=nil
             resume()
         end}
     end
-    N.menu(T("Go to verse"),reader.title,items,reader.index)
+    N.grid(T("Go to verse"),reader.title,items,reader.index,true)
 end
 
 local function dailyReading(initial)
@@ -481,28 +614,22 @@ local function about()
     end
     local page = N.menu("getBible", T("About") .. "  •  XTApp", {
         link(T("Website"), "https://getbible.net/"),
+        link("getBible  •  SWORD", "https://getbible.net/project/builders/"),
+        link("CrossWire Bible Society", "https://wiki.crosswire.org/Frontends:getBible", "The SWORD Project"),
         link(T("App support"), "https://git.vdm.dev/getBible/support"),
         link(T("Source code"), repo),
         link("Apache License 2.0", repo .. "?tab=Apache-2.0-1-ov-file", "getBible XTApp"),
-        link("© 2026 True Christian Church", "https://truechristian.church/"),
-        link("CrossWire Bible Society", "https://wiki.crosswire.org/Frontends:getBible", "The SWORD Project"),
-        {label=T("Reading controls"), run=controls}
+        link("© 2026 True Christian Church", "https://truechristian.church/")
     })
-    page.intro = T("The CrossWire Bible Society lists getBible as a SWORD front end.") ..
-        " " .. T("getBible keeps every Bible translation in sync with its CrossWire module.")
+    page.intro = table.concat({
+        T("The CrossWire Bible Society lists getBible as a SWORD front end."),
+        T("The getBible builders keep every Bible translation in sync with its CrossWire SWORD module."),
+        T("Each translation has its own distribution terms.")
+    }, " ")
 end
 
-mainMenu = function()
-    N.menu("getBible",label(ref()) .. "  •  " .. reader.tr:upper() .. (state.offline and "  •  " .. T("Offline") or ""),{
-        {label=T("Books and chapters"),run=function()
-            books(reader.tr,function(list) chooseBook(reader.tr,list) end)
-        end},
-        {label=T("Go to verse"),run=goToVerse},
-        {label=T("Translations"),run=function() catalogue(false) end},
-        {label=T("Search"),run=search},
-        {label=T("Bookmarks"),run=function() saved(false) end},
-        {label=T("Notes"),run=function() saved(true) end},
-        {label=T("Downloads"),run=downloads},
+settings = function()
+    N.menu(T("Settings"),"getBible",{
         {label=T("Text size"),run=sizeMenu},
         {label=T("Verse layout"),run=function()
             N.menu(T("Verse layout"),reader.title,{
@@ -510,9 +637,26 @@ mainMenu = function()
                 {label=T("Paragraphs"),run=function() state.paragraphs=true; resume() end}
             },state.paragraphs and 2 or 1)
         end},
-        {label=T("Open today’s Scripture"),run=function() dailyReading(false) end},
         {label=T("Sleep screen"),run=sleepMenu},
+        {label=T("Downloads"),run=downloads},
+        {label=T("Reading controls"),run=controls},
         {label=T("About"),run=about},
+    })
+end
+
+mainMenu = function()
+    N.menu("getBible",label(ref()) .. "  •  " .. reader.tr:upper() .. (state.offline and "  •  " .. T("Offline") or ""),{
+        {label=T("Books and chapters"),run=navigate},
+        {label=T("Go to verse"),run=goToVerse},
+        {label=T("Translations"),run=function() catalogue(false) end},
+        {label=T("Search"),run=search},
+        {label=T("Bookmarks"),run=function()
+            Topics.bookmarks(ctx,reader,previewReference,function() saved(false) end)
+        end},
+        {label=T("Notes"),run=function() saved(true) end},
+        {label=T("Downloads"),run=downloads},
+        {label=T("Open today’s Scripture"),run=function() dailyReading(false) end},
+        {label=T("Settings"),run=settings},
         {label=T("Exit"),run=function() ctx:quit() end}
     })
 end

@@ -20,14 +20,21 @@ function N.back()
     if not old.parent then return end
     N.show(old.parent)
     if old.cancel then old.cancel() end
+    if current.onReturn then current.onReturn() end
 end
 
 function N.menu(title, subtitle, items, index)
     return N.show({kind="menu", title=title, subtitle=subtitle, items=items, index=index or 1, parent=current})
 end
 
-function N.text(title, subtitle, text)
-    return N.show({kind="text", title=title, subtitle=subtitle, text=text, size=ctx.state.size, parent=current})
+function N.grid(title, subtitle, items, index, numeric)
+    return N.show({kind="grid", title=title, subtitle=subtitle, items=items, index=index or 1,
+        numeric=numeric, parent=current})
+end
+
+function N.text(title, subtitle, text, action)
+    return N.show({kind="text", title=title, subtitle=subtitle, text=text, action=action,
+        size=ctx.state.size, parent=current})
 end
 
 -- Generate a scannable link locally. The reader never requests the URL.
@@ -67,12 +74,12 @@ end
 function N.wait(title, start, success, cancel)
     local active = N.text(title, T("Back") .. " • " .. T("Cancel"), T("Loading") .. "…")
     active.cancel = cancel
-    local function finish(result, err, cached)
+    local function finish(result, err, cached, extra)
         if current ~= active then return end
         current = active.parent
         ctx:invalidate()
         if result == nil then return N.error(err) end
-        success(result, cached)
+        success(result, cached, extra)
         if err then N.error(err) end
     end
     local function progress(message)
@@ -104,7 +111,8 @@ function N.input(ev)
     end
     local action, index = V.input(ctx, ev, current)
     if action == "back" then N.back()
-    elseif current.kind == "menu" and action == "select" then
+    elseif action == "action" and current.action then current.action.run()
+    elseif (current.kind == "menu" or current.kind == "grid") and action == "select" then
         local item = current.items[index or current.index]
         if item and item.run then item.run() end
     elseif current.kind == "reader" and current.handle then

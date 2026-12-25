@@ -51,7 +51,11 @@ local function checkChapter(size)
     assert(s._layout.buttonHeight == s._layout.small.line_height + 6)
     assert(key(s, "left") == "prev")
     assert(key(s, "back", "up") == "menu")
-    assert(touch(s, 24, 22) == "menu")
+    assert(touch(s, 24, 22) == "books")
+    local layout = s._layout
+    assert(layout.y >= 8 and layout.footHeight < 50)
+    assert(touch(s, layout.x + layout.w - 1, 22) == "menu")
+    assert(touch(s, layout.x + layout.w - layout.button - 5, 22) == "settings")
     assert(key(s, "right") == "handled")
     assert(key(s, "right") == "handled") -- Repeat before refresh must not skip a chapter.
     View.draw(ctx, g, s)
@@ -164,7 +168,7 @@ local reader = {kind="reader", title="Johannes 3", verses={{id=16,text="Passage"
 I.select(ctx, "afrikaans", "af")
 View.draw(ctx, g, reader)
 local visible = table.concat(g.texts, " ")
-for _, label in ipairs({"Kieslys", "Bladsy 1", "Vers 16", "Vorige", "Volgende"}) do
+for _, label in ipairs({"Bladsy 1", "Vers 16", "Vorige", "Volgende"}) do
     assert(visible:find(label, 1, true), "Missing " .. label)
 end
 View.draw(ctx, g, {kind="menu", title="Test", items={}})

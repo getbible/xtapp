@@ -4,9 +4,9 @@ One Lua reader for X4 Classic, X4 Pro, X4 Neo and X6. The Studio project lives i
 
 [Official website](https://getbible.net/) · [App support](https://git.vdm.dev/getBible/support) · [Source code](https://github.com/getbible/xtapp)
 
-The [CrossWire Bible Society](https://wiki.crosswire.org/Frontends:getBible) lists getBible as a front end for the SWORD Project. The [getBible builder](https://github.com/getbible/v3_builder) keeps every Bible translation in the API in sync with its source SWORD module. Downloaded copies remain available offline.
+The [CrossWire Bible Society](https://wiki.crosswire.org/Frontends:getBible) lists getBible as a front end for the SWORD Project. The [getBible v2 builder](https://github.com/getbible/v2_builder) keeps every Bible translation in the API in sync with its source SWORD module. Downloaded copies remain available offline.
 
-Open **Menu → About** to see the project details. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Reading controls** opens the key and touch guide.
+Open **Settings → About** for the official website, [API builders](https://getbible.net/project/builders/), CrossWire, support and source links. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Settings → Reading controls** opens the key and touch guide.
 
 ## Reading
 
@@ -14,20 +14,31 @@ On the first launch, getBible opens the daily Scripture in the **King James Vers
 
 | Action | Keys | Touch |
 | --- | --- | --- |
-| Open menu | Back | Tap the small header |
+| Open navigation | Back | Tap the three lines |
+| Settings | Back, then Settings | Tap the sliders |
+| Browse books | Back, then Books and chapters | Tap the reference |
+| Move in a grid | Direction keys, then OK | Tap a cell or swipe to change page |
 | Turn pages or move between chapters | Left or Right | Swipe or tap a footer arrow |
 | Select a verse | Up or Down, then OK | Tap the verse number or text |
 | Open an item | Up or Down, then OK | Tap its row |
 | Go back or stop a transfer | Back | Tap Back |
 
-Use **Books and chapters** and **Go to verse** to navigate. **Translations → Open** keeps the same reference where available. Use **Verse layout** to choose separate verse lines or flowing paragraphs with selectable inline numbers. The reader respects paragraph markers supplied by the source and offers four text sizes.
+**Books and chapters** offers the current book, testament groups, other books when present, and a name search. The grids follow each edition’s published books and chapters. Underlined chapters are saved locally. **Go to verse** uses the actual verse numbers. **Translations → Open** keeps the same reference where available. **Settings** offers four text sizes and separate verse lines or continuous text with selectable inline numbers. Bible v2 supplies plain verse text. The continuous layout follows the screen width.
 
-Open a verse to add a bookmark, write a note, choose a favorite or consult dictionaries and commentary. Dictionary lookup accepts a word or a Strong’s number. Strong’s numbers present in a translation are also offered directly. Personal entries are local to a translation and verse. The reader retains up to 300 annotated references, with notes up to the system keyboard limit of 256 UTF-8 bytes each.
+Open a verse to add a bookmark, write a note, choose a favorite or consult dictionaries and commentary. In **Dictionary**, choose a word from the verse or enter a word or Strong’s number. New v2 chapters have no token-level links. Personal entries are local to a translation and verse. The reader retains up to 300 annotated references, with notes up to the system keyboard limit of 256 UTF-8 bytes each.
+
+## Bookmarks and commentary
+
+- **Bookmarks → My bookmarks** keeps personal verses and annotations on this device.
+- **Bookmarks → Global bookmarks** downloads the [public topic catalogue](https://getbible.net/api/bookmarks/) and available names for your language on first use. You can also open it from **Downloads**. Search by translated or English topic name. Open a topic to browse references, or select **Global bookmarks** on a verse to see related topics. Refresh or remove the shared download from **Bookmarks** without affecting your own entries.
+- The catalogue contains coordinates. Save the corresponding chapters or translation for offline reading. If the selected edition omits a verse, the reader reports that it is unavailable. English labels are the fallback for missing translations.
+- Open a verse and choose **Commentary → Favorites** to pin or unpin modules. Favorites appear first in the list and as shortcuts on the verse menu. Recent answers and their structured references are saved together.
+- In a commentary, select **References** or press OK to explore its citations. Both bookmarks and commentary references preview Scripture in your current translation. Back returns to the same list and reading position. **Go to verse** moves the reader to that chapter.
 
 ## Daily Scripture and the sleep screen
 
-- **Open today’s Scripture** uses the selected Bible. The [daily feed](https://github.com/trueChristian/daily-scripture) supplies the reference and date. The text, local book name and exact verse IDs come from [getBible v3](https://api.getbible.net/v3/). A missing passage in an edition cannot be silently replaced by text from another edition.
-- Choose **Set as favorite** on a verse. Under **Sleep screen → Show on sleep screen**, choose **Daily verse** or **Favorite verse**. Favorites keep their original text and translation even if the book is later removed. Neither notes nor bookmark details appear on the sleep screen.
+- **Open today’s Scripture** uses the selected Bible. The [daily feed](https://github.com/trueChristian/daily-scripture) supplies the reference and date. The text, local book name and exact verse IDs come from [getBible v2](https://getbible.net/api/bible/v2/). A missing passage in an edition cannot be silently replaced by text from another edition.
+- Choose **Set as favorite** on a verse. Under **Settings → Sleep screen → Show on sleep screen**, choose **Daily verse** or **Favorite verse**. Favorites keep their original text and translation even if the book is later removed. Neither notes nor bookmark details appear on the sleep screen.
 - **Preview** uses the actual lock renderer. Tap or press Back to return. **Enable** requests system confirmation. **Disable** returns control to the previous system choice. This integration works during device sleep. A powered-off reader cannot fetch data.
 - The local date chooses one of three monochrome scenes, the Sea of Galilee, Bethlehem or the Mount of Olives. The same scene can recur on consecutive days. Each has a portrait and a landscape composition with the getBible.life signature built into the artwork.
 - Daily mode checks the device date on each permitted wake. The firmware schedules checks hourly where supported. A current reading needs no network. After a failure the locked reader can retry in the next four-hour window. A new date or edition starts a fresh attempt. The firmware can defer connections, including at low battery. Offline and Favorite modes make no sleep-screen requests.
@@ -39,17 +50,19 @@ Open **Downloads** to save a book or an entire translation. Keep the app in the 
 
 The XTApp network API can save at most 8 MiB in one response. A one-byte range request checks the translation's uncompressed size. When the whole edition fits, the reader downloads it in one file. Larger editions and unknown sizes use the book endpoints. A book that cannot be downloaded as one file can fall back to individual chapters. An interrupted connection is retried twice with backoff. A failed card write stops the operation so the user can check available storage.
 
-The importer reads 32 KiB at a time, retains paragraph starts and Strong’s numbers, and writes compact records with checksums to a data file and index per translation. Existing valid chapters are reused. A completed download can be verified and reopened offline. The KJV v3 sample had 60,489,949 source bytes and occupied about 7.6 MiB after import. Allow extra card space for the temporary response during download.
+The importer reads 32 KiB at a time and stores verse numbers and text with a checksummed index per translation. New v2 downloads use separate files. Older preview data remains available as an offline fallback. The v2 KJV sample contained 8,862,703 source bytes and used about 4.6 MiB on the card after importing 66 books. The full file exceeds the host limit, so the reader retrieves those books individually. Allow extra card space for the temporary response during download.
 
-- **Search saved chapters** checks the selected Bible on the device and returns up to 100 matches. Lua's built-in case folding covers ASCII. **Online search** sends the query to [getBible Search](https://search.getbible.net) and pages through the results.
+With a saved v2 catalogue and a valid clock, the reader checks translation revisions on the first online foreground Bible request at least seven days after the previous check. If a revision changes, the reader refreshes saved records as they are opened. Repeating **Download translation** refreshes the whole edition. A failed check leaves the saved text available.
+
+- **Search saved chapters** checks the selected Bible on the device and returns up to 100 matches. Lua's built-in case folding covers ASCII. **Online search** sends the query to [getBible Search v2](https://getbible.net/api/search/v2/) and pages through the results.
 - Public chapter, catalogue and dictionary index files live in the app’s card directory. The app uses private storage for notes, bookmarks, daily readings and the most recent 96 study answers. Read a study entry online first to make it available offline.
-- Scripture requests identify the requested edition and reference. Study requests go to the [dictionaries](https://dictionaries.getbible.net) and [commentaries](https://commentaries.getbible.net) services. Notes and bookmarks stay on the reader. Private app storage is not an encrypted backup.
+- Scripture requests identify the requested edition and reference. Study requests go to the [dictionaries](https://dictionaries.getbible.net) and [commentaries](https://commentaries.getbible.net) services. The [Bookmarks API](https://bookmarks.getbible.net/v1/) supplies public topics and translated names. Topic searches, personal bookmarks and notes stay on the reader. Private app storage is not an encrypted backup.
 
 ## Interface languages
 
-The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup and updated in memory from the translation catalogue. Scripture, source names, license text and personal content keep their original wording.
+The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup. Scripture, source names, license text and personal content keep their original wording.
 
-The 52 translated packs contain 91 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
+The 52 translated packs contain 106 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
 
 To verify regenerated packs, supply the matching Flutter source checkout. Omit the final flag to regenerate them.
 
@@ -81,12 +94,19 @@ The Studio integration requires a signed-in author session. Use **Save** in Stud
 
 Copyright © 2026 [True Christian Church](https://truechristian.church/). The getBible XTApp source code is released under the [Apache License 2.0](LICENSE).
 
-The interface resources derived from getbible/app carry their upstream [GPLv3](app/data/gpl-3.txt) terms. The [bundled notices](app/data/credits.txt) include the getBible.life artwork and the KJV2003 text and Strong’s data shipped with the reader. Each translation and study module retains its own terms. The JSON helper under tests is MIT-licensed and excluded from the Studio package.
+The interface resources derived from getbible/app carry their upstream [GPLv3](app/data/gpl-3.txt) terms. The [project credits](app/data/credits.txt) describe the SWORD integration and identify the getBible.life artwork. Each translation and study module retains its own distribution terms. The [bundled excerpt notice](app/data/john3-notice.json) accompanies the starter chapter.
 
-To reproduce the bundled chapter and language map from v3, run the following commands from the repository root and review the resulting changes.
+Open **Translations → select an edition → Translation details** to read that module’s license, attribution, source, version and date. The original notices can include restrictions. A blank license is explicitly marked as unspecified. The reader browses the compact v2 `translations.txt` index. It requests the last 16 KiB of the selected edition for its distribution fields when viewing details or saving a book or Bible. If the server does not support ranges or the metadata layout changes, it streams the [JSON catalogue](https://api.getbible.net/v2/translations.json) and extracts only the chosen record. The notice is then available offline. The JSON helper under tests is MIT-licensed and excluded from the Studio package.
+
+To reproduce the starter chapter, its notice, fallback book names and the language map from v2, run the following commands from the repository root and review the resulting changes.
 
 ```sh
 set -eo pipefail
-curl -fsSL https://api.getbible.net/v3/kjv/43/3.json | jq -ce -f scripts/chapter.jq > app/data/john3.json
-curl -fsSL https://api.getbible.net/v3/translations.json | jq -ce 'map_values(.lang)' > app/data/languages.json
+curl -fsSL https://api.getbible.net/v2/kjv/43/3.json | jq -ce -f scripts/chapter.jq > app/data/john3.json
+curl -fsSL https://api.getbible.net/v2/kjv/books.json | jq -ce '[.[] | .name]' > app/data/book-names.json
+catalogue=$(mktemp)
+trap 'rm -f "$catalogue"' EXIT
+curl -fsSL https://api.getbible.net/v2/translations.json > "$catalogue"
+jq -ce 'map_values(.lang)' "$catalogue" > app/data/languages.json
+jq -ce '.kjv | {license:.distribution_license, about:.distribution_about, source:.distribution_source, version:.distribution_version, date:.distribution_version_date, sha}' "$catalogue" > app/data/john3-notice.json
 ```

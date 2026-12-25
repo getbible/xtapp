@@ -2,6 +2,7 @@
 -- Pages hold positions, never copies of whole chapters or fonts in ctx.state.
 local View = {}
 local T = require("domain.i18n").t
+local Grid = require("grid")
 local max, min = math.max, math.min
 local function clamp(n, last) return max(1, min(n or 1, last)) end
 
@@ -56,19 +57,20 @@ local function metrics(ctx, g, s)
     local h = height - (edge.top or 0) - (edge.bottom or 0)
     local large = min(w, h) >= 700
     local pad = large and 26 or 16
-    local x, y = (edge.left or 0) + pad, (edge.top or 0) + 4
+    local x, y = (edge.left or 0) + pad, (edge.top or 0) + 9
     local small, normal = font(ctx, 18, large), font(ctx, 24, large)
     local body = font(ctx, s.size or 24, large)
     local reading = s.kind == "reader"
-    local head = small.line_height + (reading and 11 or normal.line_height + 8)
-    local foot = max(54, normal.line_height + pad)
+    local head = small.line_height + (reading and 10 or normal.line_height + 8)
+    local foot = small.line_height + 14
     local top = y + head + (reading and 8 or pad * 3 // 4)
-    local bottom = y + h - foot - pad * 2
-    local buttonText = reading and T("Menu") or T("Back")
-    local button = min(small:measure(buttonText) + 20, w * 2 // 5)
+    local footer = (edge.top or 0) + h - foot - 4
+    local bottom = footer - 8
+    local buttonText = T("Back")
+    local button = reading and (large and 60 or 50) or min(small:measure(buttonText) + 20, w * 2 // 5)
     return {
-        x = x, y = y, w = w - 2 * pad, pad = pad, top = top, bottom = bottom,
-        header = head, footer = bottom + pad, footHeight = foot,
+        x = x, y = y, w = w - 2 * pad, pad = pad, top = top,
+        bottom = bottom - (s.action and foot + 8 or 0), header = head, footer = footer, footHeight = foot,
         small = small, normal = normal, body = body,
         lineGap = max(4, body.line_height // 5),
         button = button, buttonText = buttonText, buttonHeight = small.line_height + 6,
@@ -78,15 +80,26 @@ end
 local fill = {fill = true}
 local function header(ctx, g, m, s)
     local right = m.x + m.w - m.button
-    local by = m.y + (s.kind == "reader" and 0 or (m.header - m.buttonHeight) // 2)
-    g:rect(right, by, m.button, m.buttonHeight, {radius = 5})
-    label(g, m.small, right, by + 3, m.button, m.buttonText, false, "center")
     if s.kind == "reader" then
         local caption = (s.title or "") .. "  •  " .. (s.subtitle or "")
-        label(g, m.small, m.x, m.y + 3, m.w - m.button - 10, caption, true)
+        label(g, m.small, m.x, m.y + 2, m.w - 2 * m.button, caption, true)
+        -- Draw both controls with device primitives, independent of glyph coverage.
+        local mid, radius = m.y + m.small.line_height // 2 + 2, m.button // 4
+        local x = right + m.button // 2
+        for i = -1, 1 do g:rect(x - radius, mid + i * 8 - 1, 2 * radius, 3, fill) end
+        x = x - m.button
+        for i = -1, 1, 2 do
+            local y, cx = mid + i * 6, x - i * 5
+            g:rect(x - radius, y - 1, 2 * radius, 2, fill)
+            g:rect(cx - 5, y - 5, 10, 10, {fill=true, radius=5})
+            g:rect(cx - 2, y - 2, 4, 4, {fill=true, radius=2, color=0})
+        end
         g:rect(m.x, m.y + m.header, m.w, 1, fill)
         return
     end
+    local by = m.y + (m.header - m.buttonHeight) // 2
+    g:rect(right, by, m.button, m.buttonHeight, {radius = 5})
+    label(g, m.small, right, by + 3, m.button, m.buttonText, false, "center")
     local h = m.header - 6
     local left = m.x
     if s.title == "getBible" and ctx.package and ctx.package.image then
@@ -116,7 +129,7 @@ local function footer(g, m, caption, progress, total, prev, nextPage)
     local side = max(32, min(m.w // 3, (m.w - m.small:measure(caption)) // 2 - 6))
     local previous, following = T("Previous"), T("Next")
     local showWords = max(m.small:measure(previous), m.small:measure(following)) <= side - 28
-    local cy = y + m.footHeight // 2 + 2
+    local cy = y + m.footHeight // 2 + 1
     g:rect(x, y, m.w, 1, fill)
     if total > 0 then g:rect(x, y - 2, max(2, m.w * progress // total), 4, fill) end
     if prev then
@@ -155,7 +168,7 @@ local function menu(g, m, s)
     end
     local gap = s._details and m.small.line_height + 2 or 0
     local content = m.normal.line_height + gap
-    local depth = max(54, content + m.pad)
+    local depth = max(54, content + (s.intro and 10 or m.pad))
     local per = max(1, (m.bottom - m.top) // depth)
     local row = (m.bottom - m.top) // per
     local page = (s.index - 1) // per
@@ -328,6 +341,11 @@ local function document(g, m, s)
     else
         local total = #(s._flow.safe[1] or s.text or "")
         local done = m.following and m.following[2] - 1 or total
+        if s.action then
+            local y = m.footer - m.footHeight - 8
+            g:rect(m.x, y, m.w, m.footHeight, {radius=5})
+            label(g, m.small, m.x + 6, y + 7, m.w - 12, "OK   " .. s.action.label, true, "center")
+        end
         footer(g, m, pageLabel, done, total, s._flow.number > 1, m.following ~= nil)
     end
 end
@@ -351,6 +369,7 @@ function View.draw(ctx, g, s)
     g:clear(0)
     header(ctx, g, m, s)
     if s.kind == "menu" then menu(g, m, s)
+    elseif s.kind == "grid" then Grid.draw(g, m, s, label, footer)
     elseif s.kind == "link" then link(ctx, g, m, s)
     else document(g, m, s) end
 end
@@ -382,12 +401,16 @@ local function tap(s, m, x, y)
     if y < m.top then
         if m.headerEnd and y >= m.headerEnd then return end
         -- The full-height hit area extends beyond the compact button outline.
-        if x >= m.x + m.w - m.button - 8 or s.kind == "reader" then
-            return s.kind == "reader" and "menu" or "back"
+        if s.kind == "reader" then
+            if x >= m.x + m.w - m.button then return "menu" end
+            if x >= m.x + m.w - 2 * m.button then return "settings" end
+            return "books"
         end
+        if x >= m.x + m.w - m.button - 8 then return "back" end
     elseif y >= m.footer then
         if x < m.x + m.w // 3 then return turn(s, m, -1) end
         if x >= m.x + m.w * 2 // 3 then return turn(s, m, 1) end
+    elseif s.action and y >= m.bottom then return "action"
     elseif s.kind == "menu" then
         local i = m.first + (y - m.top) // m.row
         if i <= m.last then s.index = i; return "select" end
@@ -404,6 +427,7 @@ local function tap(s, m, x, y)
 end
 
 function View.input(ctx, ev, s)
+    if s.kind == "grid" then return Grid.input(ctx, ev, s) end
     if ev.type == "key" and ev.key == "back" then
         -- Only the release determines whether the firmware closes the app.
         if ev.phase ~= "up" then return "handled" end
@@ -418,6 +442,7 @@ function View.input(ctx, ev, s)
         local key = ev.key
         if key == "ok" then
             if s.kind == "link" then return "back" end
+            if s.action then return "action" end
             if s.kind == "text" or not m.last or m.last == 0 then return "handled" end
             return "select", s.index
         elseif key == "up" or key == "down" then

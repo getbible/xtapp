@@ -137,7 +137,7 @@ function J.download(ctx, tr, singleBook, done, progress)
             if rows then
                 local missing = 0
                 for _, row in ipairs(rows) do
-                    if not B.cached(ctx,tr,currentBook.id,row.id) then missing = missing + 1 end
+                    if not B.cached(ctx,tr,currentBook.id,row.id,true) then missing = missing + 1 end
                 end
                 -- Complete books are verified locally. For a nearly complete
                 -- book, retrieving one or two chapters is cheaper than a book.
@@ -166,7 +166,7 @@ function J.online(ctx, tr, query, offset, done)
     local active = {}
     job = active
     local q = query:gsub("[^%w._~-]", function(c) return string.format("%%%02X", c:byte()) end)
-    local url = "https://search.getbible.net/v3/" .. tr .. "?q=" .. q .. "&limit=10&offset=" .. offset
+    local url = "https://search.getbible.net/v2/" .. tr .. "?q=" .. q .. "&limit=10&offset=" .. offset
     local handle, err = ctx.net:request({url=url, timeout_ms=30000}, function(ctx, res)
         if job ~= active then return end
         job = nil

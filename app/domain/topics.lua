@@ -1,0 +1,166 @@
+-- Public getBible Bookmarks v1. One atomic snapshot holds the shared
+-- references and the topic names for languages the reader has opened.
+local Topics = {}
+local ROOT = "https://bookmarks.getbible.net/v1/"
+local FILE = "topics-v1.json"
+local active
+
+function Topics.cancel()
+    local op = active
+    active = nil
+    if op and op.job then op.job:cancel() end
+end
+
+function Topics.cached(ctx)
+    return ctx.storage:exists(FILE)
+end
+
+function Topics.remove(ctx)
+    Topics.cancel()
+    return ctx.storage:remove(FILE)
+end
+
+local function positive(n)
+    return math.type(n) == "integer" and n > 0
+end
+
+local function text(s)
+    return type(s) == "string" and s:find("%S") and not s:find("%c") and utf8.len(s)
+end
+
+local function validIndex(i)
+    return type(i) == "table" and i.schema_version == 1 and positive(i.catalog_version)
+        and text(i.checksum) and type(i.locales) == "table" and type(i.counts) == "table"
+        and positive(i.counts.topics) and positive(i.counts.verses)
+end
+
+local function validTopics(index, rows)
+    if type(rows) ~= "table" or #rows ~= index.counts.topics then return false end
+    local seen, count = {}, 0
+    for _, t in ipairs(rows) do
+        if type(t) ~= "table" or not text(t.id) or not t.id:match("^[a-z0-9%-]+$")
+            or seen[t.id] or not text(t.name) or type(t.verses) ~= "table" or #t.verses == 0 then
+            return false
+        end
+        seen[t.id] = true
+        for _, v in ipairs(t.verses) do
+            if type(v) ~= "table" or #v ~= 3 or not positive(v[1])
+                or not positive(v[2]) or not positive(v[3]) then return false end
+            count = count + 1
+        end
+    end
+    return count == index.counts.verses
+end
+
+-- The API uses lower-case locale codes. Match the reader's English fallback
+-- on devices that cannot render right-to-left text.
+local rtl = {ar=true, cop=true, hbo=true, he=true, prs=true, syr=true}
+local function language(index, lang)
+    if type(lang) ~= "string" or not lang:match("^[a-zA-Z%-]+$") then return end
+    lang = lang:lower()
+    local base = lang:match("^[a-z]+")
+    if base == "en" or rtl[base] then return end
+    local fallback
+    for _, code in ipairs(index.locales) do
+        if code == lang then return code end
+        if code == base then fallback = code end
+    end
+    return fallback
+end
+
+local function request(op, path, done, retries)
+    local ctx = op.ctx
+    local job, err = ctx.net:request({url=ROOT .. path .. ".json"}, function(_, res)
+        if active ~= op then return end
+        op.job = nil
+        if not res.ok or res.status ~= 200 or res.err or type(res.body) ~= "string"
+            or (res.bytes and #res.body ~= res.bytes) then return done(nil) end
+        if ctx.budget then ctx.budget:extend() end
+        local doc = ctx.json:decode(res.body)
+        if type(doc) ~= "table" or doc.schema_version ~= 1 then return done(nil) end
+        done(doc)
+    end)
+    if err == "busy" and (retries or 0) < 8 then
+        job = ctx:after(300, function()
+            if active == op then request(op, path, done, (retries or 0) + 1) end
+        end)
+    end
+    if not job then return done(nil) end
+    op.job = job
+end
+
+function Topics.get(ctx, lang, offline, callback, refresh)
+    Topics.cancel()
+    local op = {ctx=ctx}
+    active = op
+    if ctx.budget then ctx.budget:extend() end
+    local raw, err = ctx.storage:read(FILE)
+    local saved = raw and ctx.json:decode(raw)
+    if type(saved) ~= "table" or not validIndex(saved.index) or type(saved.names) ~= "table"
+        or not validTopics(saved.index, saved.topics) then saved = nil end
+    local function finish(data, warning, changed)
+        active = nil
+        if not data then return callback(nil, warning, false) end
+        if changed then
+            local bytes = ctx.json:encode(data)
+            if (err and err ~= "not_found") or not bytes or not ctx.storage:write(FILE, bytes) then
+                warning = "Unable to save"
+            end
+        end
+        local pack = data.names[language(data.index, lang)]
+        local names = type(pack) == "table" and type(pack.topics) == "table" and pack.topics or {}
+        local rows = {}
+        for i, t in ipairs(data.topics) do
+            local name = names[t.id]
+            rows[i] = {id=t.id, english=t.name, name=text(name) and name or t.name, verses=t.verses}
+        end
+        table.sort(rows, function(a, b)
+            if a.name == b.name then return a.id < b.id end
+            return a.name < b.name
+        end)
+        callback(rows, warning, not changed)
+    end
+    if offline or not ctx.net then
+        if saved then return finish(saved) end
+        return finish(nil, "Unavailable offline")
+    end
+    local function localized(data)
+        local code = language(data.index, lang)
+        local pack = code and data.names[code]
+        if not code or (type(pack) == "table" and pack.checksum == data.index.checksum
+            and type(pack.topics) == "table") then return finish(data, nil, data ~= saved) end
+        request(op, "locales/" .. code, function(doc)
+            local names = {}
+            if doc and doc.locale == code and type(doc.topics) == "table" then
+                for _, row in ipairs(data.topics) do
+                    local name = doc.topics[row.id]
+                    if text(name) then names[row.id] = name end
+                end
+            end
+            if not next(names) then
+                -- A missing translation must never prevent first use in English.
+                if saved and refresh then return finish(saved, "Download failed") end
+                return finish(data, nil, data ~= saved)
+            end
+            data.names[code] = {checksum=data.index.checksum, topics=names}
+            finish(data, nil, true)
+        end)
+    end
+    if saved and not refresh then return localized(saved) end
+    request(op, "index", function(index)
+        if not validIndex(index) then return finish(saved, "Download failed") end
+        -- The checksum identifies all.json, not the smaller catalog.json.
+        -- Use it as a revision key only, and validate the actual counts below.
+        if saved and saved.index.checksum == index.checksum then return localized(saved) end
+        request(op, "catalog", function(doc)
+            if not doc or not validTopics(index, doc.topics) then return finish(saved, "Download failed") end
+            local rows = {}
+            for i, t in ipairs(doc.topics) do
+                rows[i] = {id=t.id, name=t.name, verses=t.verses}
+            end
+            localized({index=index, topics=rows, names=saved and saved.names or {}})
+        end)
+    end)
+end
+
+return Topics

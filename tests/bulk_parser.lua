@@ -4,13 +4,10 @@ local parser = require("domain.bible_json")
 local ctx = require("tests.support").new()
 local lev = {id = "3", name = "Leviticus"}
 local num = {id = "4", name = "Numbers"}
-local first = [=[{"chapter":8,"verses":[
-    {"chapter":8,"verse":1,"text":"One","paragraph":true,
-     "tokens":[{"lemma":{"strong":["H03068","H01696"]}},{"lemma":{"strong":["H03068"]}}]},
-    {"verse":18,"text":"Eighteen"}],
-    "editorial":[{"start":18,"type":"paragraph"}]}]=]
+local first = [[{"chapter":8,"verses":[
+    {"chapter":8,"verse":1,"name":"Leviticus 8:1","text":"One"},
+    {"chapter":8,"verse":18,"name":"Leviticus 8:18","text":"Eighteen"}]}]]
 local second = [[{"verses":[{"verse":4,"chapter":6,"text":"Four"}],"chapter":6}]]
-local intro = [[{"chapter":7,"verses":[],"titles":[{"text":"Introduction"}]}]]
 local function book(body)
     return '{"abbreviation":"kjv","nr":3,"name":"Leviticus","chapters":[' .. body .. ']}'
 end
@@ -39,26 +36,24 @@ local function run(body, whole, expected)
     end
 end
 
-assert(run(book(first .. "," .. intro .. "," .. second), false) == 2)
+assert(run(book(first .. "," .. second), false) == 2)
 assert(yields == 2 and #chapters == 2 and #books == 1)
 assert(chapters[1].book == "3" and chapters[1].ch == 8 and chapters[2].ch == 6)
 local rows = chapters[1].rows
-assert(rows[1].bookName == "Leviticus" and rows[1].paragraph)
-assert(table.concat(rows[1].strongs, ",") == "H03068,H01696")
-assert(rows[2].id == 18 and rows[2].paragraph)
+assert(rows[1].bookName == "Leviticus" and rows[1].id == 1 and rows[1].text == "One")
+assert(rows[2].id == 18 and rows[2].text == "Eighteen" and not rows[2].name)
 local index = books[1].index
 assert(books[1].book == "3" and #index == 2 and index[1].id == 6 and index[2].id == 8)
 
--- A translation can contain large unused editorial data and introductory
--- books. The markers inside these strings must never become chapter data.
+-- Even very large source metadata must not become chapter data.
 local padding = [=[{"text":"\" [ { \"chapters\" ] } ]=] .. ("x"):rep(210000) .. '"}'
-local nested = '{"nr":3,"titles":[' .. padding .. '],"chapters":[' .. first .. ']}'
-local other = [[{"nr":4,"chapters":[],"introduction":[{"text":"Foreword"}]}]]
-local body = translation(nested .. "," .. other)
-assert(run(body, true, {num, lev}) == 1)
-assert(yields == #body // 32768 + 1 and #books == 2 and #chapters == 1)
-assert(books[2].book == "4" and #books[2].index == 0)
-assert(chapters[1].rows[2].paragraph and chapters[1].rows[1].strongs[1] == "H03068")
+local nested = '{"nr":3,"chapters":[' .. first .. ']}'
+local other = '{"nr":4,"chapters":[' .. second .. ']}'
+local body = '{"abbreviation":"kjv","distribution_history":' .. padding .. ',"books":[' .. nested .. ',' .. other .. ']}'
+assert(run(body, true, {num, lev}) == 2)
+assert(yields == #body // 32768 + 2 and #books == 2 and #chapters == 2)
+assert(books[2].book == "4" and books[2].index[1].id == 6)
+assert(chapters[1].rows[2].text == "Eighteen" and chapters[2].rows[1].bookName == "Numbers")
 
 local function reject(json, whole, expected, saved, complete)
     local total, err = run(json, whole, expected)
@@ -94,4 +89,4 @@ reject(book(first) .. "!", false, nil, 1)
 reject(translation(raw .. "," .. raw), true, nil, 1, 1)
 reject(translation(raw), true, {lev, num}, 1, 1)
 reject(translation(raw .. ',{"nr":4,"chapters":[]}'), true, {lev, num}, 1, 1)
-print("Bulk Bible streaming, source validation, introductions and incomplete imports passed")
+print("Bulk Bible v2 streaming, source validation and incomplete imports passed")
