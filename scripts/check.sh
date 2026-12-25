@@ -10,7 +10,10 @@ fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 jq -e '
     .display_name == "getBible" and (.app_id | test("^[a-z][a-z0-9_]*-[a-f0-9]{8}$"))
     and (.version | test("^[0-9]+[.][0-9]+[.][0-9]+$"))
-    and (.api | test("^2[.][0-9]+$")) and .permissions == ["net"]
+    and (.api | test("^2[.][0-9]+$"))
+    and (if any(.data_files[]; .name == "fonts.json")
+         then (.permissions | sort) == ["folders","net"]
+         else .permissions == ["net"] end)
     and (.entry | test("^([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]lua$"))
     and (.app_icon_s | test("^[A-Za-z0-9_-]{1,23}$"))
     and (.app_icon_l | test("^[A-Za-z0-9_-]{1,23}$"))

@@ -255,14 +255,14 @@ adjacent = function(direction)
     end, true)
 end
 
-local function switch(tr)
+local function switch(tr, position)
     if not Edition.readable(ctx,tr) then return FontMenu.help(ctx,tr) end
     if tr == reader.tr then
         reader.fallback = nil
         resume()
         return cacheSelectedNotice(tr)
     end
-    local p = ref()
+    local p = position or ref()
     books(tr, function(rows)
         local b = rows[find(rows,p.book)]
         if not b then return chooseBook(tr, rows) end
@@ -327,37 +327,15 @@ local function details(t)
     end,Bible.cancel)
 end
 
-local function translations(rows, filter)
-    local items = {{label=T("Search translations"), detail=T("Language") .. "  •  KJV, AOV, …", run=function()
-        N.ask(T("Search"), "", 64, function(q)
-            if filter then N.back() end
-            translations(rows,q:lower())
-        end)
-    end}}
-    local count = 0
-    for _, t in ipairs(rows) do
-        local desc = t.id:upper() .. (t.language ~= "" and "  •  " .. t.language or "")
-        if (not filter or (t.name .. " " .. desc):lower():find(filter,1,true))
-            and Edition.readable(ctx,t.id) then
-            count = count + 1
-            items[#items+1] = {label=t.name, detail=desc, tr=t.id, run=function()
-                N.menu(t.name, desc, {
-                    {label=T("Open"),detail=label(ref()),run=function() switch(t.id) end},
-                    {label=T("Books"),run=function()
-                        books(t.id,function(list) chooseBook(t.id,list) end)
-                    end},
-                    {label=T("Translation details"), detail=T("License") .. "  •  " .. T("Source"),
-                        run=function() details(t) end}
-                }).titleTr = t.id
-            end}
-        end
-    end
-    if count == 0 and filter then
-        return N.text(T("Translations"), T("No results"),
-            T("Only translations supported by your fonts are shown."), FontMenu.entry(ctx))
-    end
-    items[#items+1] = FontMenu.entry(ctx,true)
-    N.menu(T("Translations"), count .. "  •  " .. reader.tr:upper(),items)
+local function selectEdition(t, desc)
+    N.menu(t.name, desc, {
+        {label=T("Open"),detail=label(ref()),run=function() switch(t.id) end},
+        {label=T("Books"),run=function()
+            books(t.id,function(list) chooseBook(t.id,list) end)
+        end},
+        {label=T("Translation details"), detail=T("License") .. "  •  " .. T("Source"),
+            run=function() details(t) end}
+    }).titleTr = t.id
 end
 
 local function catalogue(refresh)
@@ -371,7 +349,10 @@ local function catalogue(refresh)
             end
             cb(rows,err,cached)
         end,refresh)
-    end,function(rows) I.register(ctx, rows); translations(rows) end,Bible.cancel)
+    end,function(rows)
+        I.register(ctx,rows)
+        require("translation_menu").show(ctx,rows,selectEdition)
+    end,Bible.cancel)
 end
 
 local function update(p, marked, note)
@@ -687,11 +668,18 @@ function on_load(context)
     Bookmarks.reset()
     View.prepare(ctx,state.size)
     local last, selected = state.last, state.translation
+    local requested = state.fontRequest
+    state.fontRequest = nil
     display("kjv","43","John",3,starter())
     if last and selected == last.tr and Edition.supported(selected) then
         -- Preserve the original position if a missing card interrupts restore.
         reader.fallback = last
         if last.lang then I.register(ctx, {{id=last.tr, lang=last.lang}}) end
+        -- The system picker starts a new session, even on Cancel. Only
+        -- switch if the selected font can now display the requested Bible.
+        if requested ~= selected and Edition.readable(ctx,requested) then
+            return switch(requested,last)
+        end
         if not Edition.readable(ctx,selected) then
             -- Avoid loading an unreadable chapter. Leave the position
             -- intact until the user navigates or chooses another Bible.

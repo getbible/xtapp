@@ -43,6 +43,13 @@ local function sampleFor(ctx, tr)
     return samples[I.language(ctx, tr)]
 end
 
+-- A supported script can still need a font from the card. Only offer a
+-- download for editions we can test again when the system picker returns.
+function Fonts.script(ctx, tr)
+    local sample = sampleFor(ctx, tr)
+    if sample and sample ~= latin then return I.language(ctx, tr) end
+end
+
 function Fonts.pixels(ctx, size)
     local screen = ctx.screen
     if math.min(screen.width, screen.height) >= 700 then return (size * 5 + 2) // 4 end
