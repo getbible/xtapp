@@ -19,7 +19,7 @@ local english = set("en br ch chr enm eo eu gd gv la mn nd pon pot sn tlh tpi")
 local rtl = set("ar cop hbo he prs syr")
 local keyboards = {} -- ctx.input:text titles are limited to 64 UTF-8 bytes.
 for _, title in ipairs({"Find a book", "Search translations", "Search", "Online search",
-                        "Note", "Edit note", "Dictionary"}) do keyboards[title] = true end
+                        "Note", "Edit note", "Dictionary", "New topic", "Rename topic", "Exclude words", "Results"}) do keyboards[title] = true end
 local labels = {}
 for _, key in ipairs(keys) do
     assert(not labels[key], "Duplicate UI key: " .. key)

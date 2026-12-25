@@ -8,6 +8,11 @@ local fill = {fill=true}
 local function cell(g, m, item, x, y, selected, label)
     local w, h = m.cell, m.row
     if selected then g:rect(x+2, y+2, w-4, h-4, {fill=true, radius=5}) end
+    if item.checked then
+        -- A check is independent of both cursor focus and saved underlines.
+        g:polyline({x+w-18,y+10, x+w-14,y+14, x+w-6,y+6},
+            {line_width=3, color=selected and 0 or 15})
+    end
     if item.saved then
         g:rect(x + w//2 - 8, y+h-8, 16, 3, {fill=true, color=selected and 0 or 15})
         h = h - 6
@@ -46,9 +51,15 @@ function Grid.draw(g, m, s, label, footer)
         local x, y = m.left + col*m.cell, m.top + row*m.row
         if col > 0 then g:rect(x, y + m.row//4, 1, m.row//2, fill) end
         if row > 0 and col == 0 then g:rect(m.left, y, m.cell * m.columns, 1, fill) end
-        cell(g, m, s.items[i], x, y, i == s.index, label)
+        cell(g, m, s.items[i], x, y, i == s.index and not s.actionFocus, label)
     end
 
+    if s.action then
+        local y = m.bottom + 4
+        g:rect(m.x, y, m.w, m.footHeight + 4, {radius=5, fill=s.actionFocus ~= nil})
+        label(g, m.small, m.x + 6, y + 9, m.w - 12,
+            (s.actionFocus and "OK   " or "") .. s.action.label, true, "center", s.actionFocus)
+    end
     local pages, caption = (n + m.per - 1) // m.per, ""
     if n == 0 then
         label(g, m.normal, m.x, m.top, m.w, T("No results"))
@@ -72,7 +83,22 @@ function Grid.input(ctx, ev, s)
     if ev.type == "key" and ev.phase == "down" then
         local key = ev.key
         if key == "ok" then
+            if s.actionFocus then return "action" end
             if n > 0 then return "select", i end
+        elseif s.actionFocus then
+            -- A second press in the same direction crosses the page.
+            -- Reversing direction returns to the cell that had focus.
+            if key == s.actionFocus then
+                if key == "up" then i = m.first > 1 and i - m.columns or m.last
+                elseif key == "down" then i = m.last < n and min(n,i + m.columns) or m.first end
+            end
+            s.actionFocus = nil
+            ctx:invalidate()
+        elseif s.action and ((key == "up" and i - m.columns < m.first) or
+            (key == "down" and (i-1) // m.columns == (m.last-1) // m.columns)) then
+            -- Reach the action from either edge on every page.
+            s.actionFocus = key
+            ctx:invalidate()
         elseif key == "left" then i = max(1, i-1)
         elseif key == "right" then i = min(n, i+1)
         elseif key == "up" then
@@ -82,12 +108,14 @@ function Grid.input(ctx, ev, s)
         else return nil end
     elseif ev.type == "pointer" and ev.phase == "up" then
         local gesture, x, y = ev.gesture, ev.x, ev.y
+        if s.actionFocus then s.actionFocus = nil; ctx:invalidate() end
         if gesture == "tap" then
             if y < m.top and x >= m.x + m.w - m.button - 8 then return "back" end
             if y >= m.footer then
                 if x < m.x + m.w // 3 then gesture = "swipe_right"
                 elseif x >= m.x + m.w * 2 // 3 then gesture = "swipe_left" end
-            elseif y >= m.top and x >= m.left and x < m.left + m.columns * m.cell then
+            elseif s.action and y >= m.bottom then return "action"
+            elseif y >= m.top and y < m.bottom and x >= m.left and x < m.left + m.columns * m.cell then
                 local target = m.first + (y-m.top) // m.row * m.columns + (x-m.left) // m.cell
                 if target <= m.last then
                     s.index = target

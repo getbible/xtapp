@@ -124,7 +124,7 @@ print("First launch, offline fallback, reading position and sleep screen refresh
 on_load(ctx)
 render("My reading position.")
 press("ok","Set as favorite")
-for _=1,5 do press("down") end
+for _=1,6 do press("down") end
 press("ok","Show on sleep screen")
 assert(ctx.state.favorite.reference == "1 Timothy 1:7" and ctx.state.favorite.tr == "kjv")
 assert(ctx.state.favorite.text == "My reading position." and not ctx.state.favorite.date)

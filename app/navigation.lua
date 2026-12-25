@@ -68,11 +68,11 @@ function N.confirm(title, detail, action)
     })
 end
 
-function N.ask(title, initial, bytes, done)
+function N.ask(title, initial, bytes, done, allowEmpty)
     local _, err = ctx.input:text({title=title, text=initial or "", max_bytes=bytes}, function(_, value)
         if value then
             value = value:match("^%s*(.-)%s*$")
-            if value ~= "" then done(value) end
+            if allowEmpty or value ~= "" then done(value) end
         end
     end)
     if err then N.error(err) end
@@ -120,6 +120,8 @@ function N.input(ev)
     local action, index = V.input(ctx, ev, current)
     if action == "back" then N.back()
     elseif action == "action" and current.action then current.action.run()
+    elseif action == "alternate" then current.action.alternate.run()
+    elseif action == "reference" then current.preview(current.links[index].ref)
     elseif (current.kind == "menu" or current.kind == "grid") and action == "select" then
         local item = current.items[index or current.index]
         if item and item.run then item.run() end
