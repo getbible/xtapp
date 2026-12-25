@@ -79,6 +79,15 @@ local function metrics(ctx, g, s)
 end
 
 local fill = {fill = true}
+local function backButton(ctx, g, m)
+    local right = m.x + m.w - m.button
+    if ctx.input.pointer then
+        local by = m.y + (m.header - m.buttonHeight) // 2
+        g:rect(right, by, m.button, m.buttonHeight, {radius = 5})
+        label(g, m.small, right, by + 3, m.button, m.buttonText, false, "center")
+    end
+end
+
 local function header(ctx, g, m, s)
     local right = m.x + m.w - m.button
     if s.kind == "reader" then
@@ -104,11 +113,7 @@ local function header(ctx, g, m, s)
         g:rect(m.x, m.y + m.header, m.w, 1, fill)
         return
     end
-    if ctx.input.pointer then
-        local by = m.y + (m.header - m.buttonHeight) // 2
-        g:rect(right, by, m.button, m.buttonHeight, {radius = 5})
-        label(g, m.small, right, by + 3, m.button, m.buttonText, false, "center")
-    end
+    backButton(ctx,g,m)
     local h = m.header - 6
     local left = m.x
     if s.title == "getBible" and ctx.package and ctx.package.image then
@@ -447,6 +452,10 @@ function View.draw(ctx, g, s)
     m.size, m.width = s.size, ctx.screen.width
     s._layout = m
     g:clear(0)
+    if s.kind == "loading" then
+        backButton(ctx,g,m)
+        return require("loading").draw(ctx,g,m,s,label)
+    end
     header(ctx, g, m, s)
     if s.groups then require("search_view").draw(g, m, s, label)
     elseif s.kind == "menu" then menu(g, m, s)

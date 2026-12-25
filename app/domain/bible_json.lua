@@ -7,14 +7,16 @@ local INVALID = "Invalid Bible response"
 
 -- Shared with study resources. Call from a coroutine, resuming on the
 -- next timer tick whenever this reader yields before the next block.
-function M.reader(ctx, path, size)
+function M.reader(ctx, path, size, start, checks)
     local buffer, pos, offset = "", 1, 0
+    start = start or 0
 
     local function more()
         if offset == size then return false end
         if offset > 0 then coroutine.yield() end
-        local data, err = ctx.files:read(path, offset, math.min(CHUNK, size - offset))
+        local data, err = ctx.files:read(path, start + offset, math.min(CHUNK, size - offset))
         if not data or data == "" then error(err or "Incomplete download", 0) end
+        if checks and ctx.hash:crc32(data) ~= tonumber(checks[offset // CHUNK + 1]) then error("Damaged record",0) end
         buffer, pos, offset = data, 1, offset + #data
         return true
     end
@@ -61,7 +63,9 @@ function M.reader(ctx, path, size)
                 end
             end
             bytes = bytes + pos - first
-            if mode ~= true then
+            if type(mode) == "function" then
+                mode(buffer:sub(first, pos - 1))
+            elseif mode ~= true then
                 if bytes > 196608 then error("Record too large", 0) end
                 pieces[#pieces + 1] = buffer:sub(first, pos - 1)
             end
@@ -69,6 +73,7 @@ function M.reader(ctx, path, size)
             if not more() then error(INVALID, 0) end
         end
         if bytes == 0 then error(INVALID, 0) end
+        if type(mode) == "function" then return end
         if mode == "raw" then return table.concat(pieces) end
         if mode ~= true then
             local obj = ctx.json:decode(table.concat(pieces))
@@ -106,7 +111,10 @@ function M.reader(ctx, path, size)
         expect("]")
     end
 
-    return peek, object, array, value
+    -- Relative byte offsets let a bulk importer copy an embedded chapter
+    -- exactly as published, including the newline covered by its digest.
+    local function position() return offset - #buffer + pos - 1 end
+    return peek, object, array, value, position
 end
 
 local function valid(ok)

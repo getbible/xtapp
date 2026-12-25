@@ -47,11 +47,11 @@ end
 -- and keep any server response, file name or input out of the catalogue.
 function I.error(message, fallback)
     local raw = tostring(message or "")
+    if raw:find("no_network",1,true) then return I.t("Unavailable offline") end
     if raw:find("io_error",1,true) or raw:find("timeout",1,true) then
         local ref = raw:match("^(.-) • ")
         local reason = raw:find("Save failed",1,true) and I.t("Unable to save") or I.t("Download failed")
-        return (ref and ref .. "\n" or "") .. reason .. "\n\n" .. I.t("Try again") ..
-            (not messages and "\n" .. raw or "")
+        return (ref and ref .. "\n" or "") .. reason .. "\n\n" .. I.t("Try again")
     end
     if not messages and raw ~= "" then return raw end
     if messages and messages[raw] then return messages[raw] end
