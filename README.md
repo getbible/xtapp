@@ -2,6 +2,12 @@
 
 One Lua reader for X4 Classic, X4 Pro, X4 Neo and X6. The Studio project lives in [app](app) and targets XTApp API 2.40 on compatible Gancao firmware. The host supplies fonts, the keyboard, connectivity and storage. There is no Flutter runtime or WebView.
 
+[Official website](https://getbible.net/) · [App support](https://git.vdm.dev/getBible/support) · [Source code](https://github.com/getbible/xtapp)
+
+The [CrossWire Bible Society](https://wiki.crosswire.org/Frontends:getBible) lists getBible as a front end for the SWORD Project. The [getBible builder](https://github.com/getbible/v3_builder) keeps every Bible translation in the API in sync with its source SWORD module. Downloaded copies remain available offline.
+
+Open **Menu → About** to see the project details. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Reading controls** opens the key and touch guide.
+
 ## Reading
 
 On the first launch, getBible opens the daily Scripture in the **King James Version**. With no usable clock or network it can still open the bundled KJV John 3. Normal exits save the last translation, book, chapter, verse and position within a split verse. A new day never moves an existing reading position.
@@ -43,7 +49,7 @@ The importer reads 32 KiB at a time, retains paragraph starts and Strong’s num
 
 The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup and updated in memory from the translation catalogue. Scripture, source names, license text and personal content keep their original wording.
 
-The 52 translated packs contain 84 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
+The 52 translated packs contain 91 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
 
 To verify regenerated packs, supply the matching Flutter source checkout. Omit the final flag to regenerate them.
 
@@ -73,7 +79,9 @@ The Studio integration requires a signed-in author session. Use **Save** in Stud
 
 ## Sources and notices
 
-The repository retains its [Apache 2.0 license](LICENSE). The interface resources derived from getbible/app carry their upstream [GPLv3](app/data/gpl-3.txt) terms. See [credits](app/data/credits.txt) for the getBible.life artwork and the CrossWire KJV2003 text and Strong’s data. Each additional translation and study module retains its own terms. The JSON helper under tests is MIT-licensed and excluded from the Studio package.
+Copyright © 2026 [True Christian Church](https://truechristian.church/). The getBible XTApp source code is released under the [Apache License 2.0](LICENSE).
+
+The interface resources derived from getbible/app carry their upstream [GPLv3](app/data/gpl-3.txt) terms. The [bundled notices](app/data/credits.txt) include the getBible.life artwork and the KJV2003 text and Strong’s data shipped with the reader. Each translation and study module retains its own terms. The JSON helper under tests is MIT-licensed and excluded from the Studio package.
 
 To reproduce the bundled chapter and language map from v3, run the following commands from the repository root and review the resulting changes.
 

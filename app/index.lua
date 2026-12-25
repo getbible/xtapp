@@ -466,14 +466,30 @@ sleepMenu = function()
     end
 end
 
-local function about()
-    N.text("getBible",T("Help"),
+local function controls()
+    N.text("getBible",T("Reading controls"),
         "← →   " .. T("Page") .. "\n↑ ↓   " .. T("Select a verse") ..
         "\nOK   " .. T("Study") .. "  •  " .. T("Bookmarks") .. "  •  " .. T("Notes") ..
         "\n" .. T("Back") .. "   " .. T("Menu") ..
-        "\n\n" .. T("Downloads") .. "   Wi-Fi\n" .. T("Saved chapters") .. "   " .. T("Available offline") ..
-        "\n\n" .. T("Source") .. "\nJohn 3  •  King James Version\nCrossWire Bible Society, KJV2003  •  GPL" ..
-        "\nhttps://getbible.net\n\n" .. ctx.package:read("credits.txt"))
+        "\n\n" .. T("Downloads") .. "   Wi-Fi\n" .. T("Saved chapters") .. "   " .. T("Available offline"))
+end
+
+local function about()
+    local repo = "https://github.com/getbible/xtapp"
+    local function link(title, url, detail)
+        return {label=title, detail=detail or url, run=function() N.link(title, url) end}
+    end
+    local page = N.menu("getBible", T("About") .. "  •  XTApp", {
+        link(T("Website"), "https://getbible.net/"),
+        link(T("App support"), "https://git.vdm.dev/getBible/support"),
+        link(T("Source code"), repo),
+        link("Apache License 2.0", repo .. "?tab=Apache-2.0-1-ov-file", "getBible XTApp"),
+        link("© 2026 True Christian Church", "https://truechristian.church/"),
+        link("CrossWire Bible Society", "https://wiki.crosswire.org/Frontends:getBible", "The SWORD Project"),
+        {label=T("Reading controls"), run=controls}
+    })
+    page.intro = T("The CrossWire Bible Society lists getBible as a SWORD front end.") ..
+        " " .. T("getBible keeps every Bible translation in sync with its CrossWire module.")
 end
 
 mainMenu = function()
