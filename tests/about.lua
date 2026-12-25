@@ -34,7 +34,7 @@ local function about()
     press("back")
     for _=2,9 do press("down") end
     press("ok")
-    for _=2,6 do press("down") end
+    for _=2,7 do press("down") end
     return press("ok")
 end
 

@@ -1,6 +1,7 @@
 -- Shared by the system lock screen and its in-app preview.
 local Daily = require("domain.daily")
 local Edition = require("domain.edition")
+local Fonts = require("domain.fonts")
 local I = require("domain.i18n")
 local Wallpaper = {}
 local pictures = {"galilee", "bethlehem", "olives"}
@@ -19,13 +20,13 @@ local function valid(text, reference)
 end
 
 function Wallpaper.read(ctx)
-    local favorite = Edition.favorite(ctx.state)
+    local favorite = Edition.favorite(ctx)
     if ctx.state.sleepMode == "favorite" and favorite
         and valid(favorite.text, favorite.reference) then
         -- A saved selection is independent of the date and of the daily cache.
         return {text = favorite.text, reference = favorite.reference, tr = favorite.tr, favorite = true}
     end
-    local tr = Edition.selected(ctx.state)
+    local tr = Edition.selected(ctx)
     local entry = Daily.saved(ctx, tr) or ctx.state.daily
     -- Legacy state without a translation was always KJV.
     if type(entry) == "table" and (entry.tr or "kjv") == tr
@@ -72,7 +73,8 @@ local function compose(ctx, g, width, bottom, verse, first)
     if not valid(text, reference) or #text > 8192 or #reference > 256 then return false end
     local large = math.min(width, ctx.screen.height) >= 700
     local ref = citation(verse, reference)
-    local caption = ctx.fonts:size(large and 24 or 18)
+    local tr = verse.tr or "kjv"
+    local caption = Fonts.get(ctx, large and 24 or 18, tr)
     local gap = large and 32 or 22
     local margin = width // 14
     local w = width - margin * 2
@@ -82,7 +84,7 @@ local function compose(ctx, g, width, bottom, verse, first)
     local sizes = large and {60, 50, 42, 34, 28, 22, 18} or {44, 38, 32, 26, 22, 18, 16}
     local multi = not first and verse.firstText and verse.firstText ~= text
     for i = 1, multi and 4 or #sizes do
-        local font = ctx.fonts:size(sizes[i])
+        local font = Fonts.get(ctx, sizes[i], tr)
         local options = {font = font, align = "center", wrap = "word", line_gap = font.line_height // 5}
         local _, h, used = font:layout(text, w, available, options)
         if not used then return false end -- XTApp rejects RTL strings even at smaller sizes.
@@ -106,14 +108,14 @@ function Wallpaper.draw(ctx, g, verse)
     if compose(ctx, g, width, bottom, verse) then return end
     if valid(verse.firstText, verse.firstReference) and verse.firstText ~= verse.text
         and compose(ctx, g, width, bottom, verse, true) then return end
-    local tr = verse.tr or Edition.selected(ctx.state)
+    local tr = verse.tr or Edition.selected(ctx)
     if tr == "kjv" and not verse.favorite then
         local fallback = starter(ctx)
         if fallback then compose(ctx, g, width, bottom, fallback) end
         return
     end
     -- A missing or unrenderable passage must never silently change editions.
-    I.select(ctx, Edition.selected(ctx.state))
+    I.select(ctx, Edition.selected(ctx))
     compose(ctx, g, width, bottom, {
         tr = tr,
         text = I.t(verse.favorite and "The passage could not be loaded." or "Today’s Scripture could not be loaded."),

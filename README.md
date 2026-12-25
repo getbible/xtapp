@@ -123,13 +123,19 @@ The published hashes identify revisions. A local CRC checks each stored record w
 - Public chapter, catalogue and dictionary index files live in the app’s card directory. The app uses private storage for notes, bookmarks, daily readings and the most recent 96 study answers. For dictionaries and commentaries without a full download, only recently opened answers are available offline.
 - Scripture requests identify the requested edition and reference. Study requests go to the [dictionaries](https://dictionaries.getbible.net) and [commentaries](https://commentaries.getbible.net) services. The [Bookmarks API](https://bookmarks.getbible.net/v1/) supplies public topics and translated names. Topic searches, personal bookmarks and notes stay on the reader. Private app storage is not an encrypted backup.
 
-## Interface languages
+## Fonts and interface languages
+
+**Settings → Font** shows the current reading font beside **Text size** and opens the device’s font settings. XTApp chooses the first compatible font from the selected Apps font and the reader’s body font. It controls the installed-font list, so GetBible cannot filter that list or pick another file by name.
+
+For Korean, try [Nanum Gothic Regular](https://raw.githubusercontent.com/google/fonts/main/ofl/nanumgothic/NanumGothic-Regular.ttf). Put the `.ttf` file directly in `fonts/` on the storage card and select it in **Apps → Settings → Font**. In Studio, upload the font in the preview settings. Studio’s default MiSans lacks Hangul. XTApp packages cannot include font files.
+
+**Menu → Translations** tests representative letters from each edition at the sizes used by the controls, headings and Scripture. Basic Latin can use the built-in system fonts. Other scripts require a matching TrueType font. The check runs locally for both fresh and cached lists. It cannot guarantee every rare character or complex text layout. If a previously selected font becomes unavailable, the reader offers font setup and keeps the saved position. You can go back to the bundled KJV while you choose a font. Navigating to another passage replaces the saved position.
 
 The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup. Scripture, source names, license text and personal content keep their original wording.
 
-The 52 translated packs contain 144 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. Translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
+The 52 translated packs contain 147 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes use English. Translations are machine-assisted and need native-speaker review.
 
-XTApp 2.40 cannot lay out right-to-left Scripture. The reader filters the v2 catalogue by its `direction` column before saving the list. It also checks older offline lists and saved references, which can lack direction information. An unsupported last edition falls back to KJV. A hidden sleep favourite falls back to the daily verse. Existing downloads, notes and bookmarks are preserved. A note from a hidden edition opens its passage in the current Bible. Left-to-right editions remain available regardless of UTF-8 character width. The two Coptic editions use English controls because their interface pack uses Arabic.
+XTApp 2.x rejects right-to-left text even with a suitable font. The reader filters the v2 catalogue by its `direction` column before saving the list. It also checks older offline lists and saved references, which can lack direction information. A hidden sleep favourite falls back to the daily verse. Existing downloads, notes and bookmarks are preserved. A note from a hidden edition opens its passage in the current Bible. The two Coptic editions use English controls because their interface pack uses Arabic.
 
 To verify regenerated packs, supply the matching Flutter source checkout. Omit the final flag to regenerate them.
 
@@ -165,7 +171,7 @@ The Studio integration requires a signed-in author session. Use **Save** in Stud
 
 ### Store artwork
 
-The [512 × 512 store icon](store/getbible-store-icon.png) and [1200 × 675 cover](store/getbible-store-cover.png) adapt the official GetBible book, Holy Bible and waterfront imagery supplied by the project. The book and landscape were restored and staged with AI assistance. The cover uses the original GetBible.net wordmark and tagline. Its count of 111 Bible translations reflects the left-to-right editions in the [v2 catalogue](https://api.getbible.net/v2/translations.txt) when the cover was made. Check the count in **Menu → Translations** before refreshing the artwork. The colour images stay outside the app archive. The reader and dashboard keep the monochrome open Bible.
+The [512 × 512 store icon](store/getbible-store-icon.png) and [1200 × 675 cover](store/getbible-store-cover.png) adapt the official GetBible book, Holy Bible and waterfront imagery supplied by the project. The book and landscape were restored and staged with AI assistance. The cover uses the original GetBible.net wordmark and tagline. Its count of 111 Bible translations reflects the left-to-right editions in the [v2 catalogue](https://api.getbible.net/v2/translations.txt) when the cover was made. The number visible on a reader depends on its fonts. The colour images stay outside the app archive. The reader and dashboard keep the monochrome open Bible. The large launcher icon uses the Holy Bible artwork from Studio.
 
 With the linked preview running, use `node scripts/studio.mjs --store-media` to verify the project and replace the two images in the Studio listing draft. This explicit command leaves screenshots, listing text and device icons unchanged. Review the images in Studio and save the project. Store submission is a separate step.
 

@@ -127,10 +127,10 @@ end
 -- A card hit can complete in start(). Only paint and schedule a page turn
 -- once we know the reader is still waiting. A busy timer queue leaves a
 -- static, fully usable screen with the same Back behavior.
-function N.reading(title, start, success, cancel)
+function N.reading(title, start, success, cancel, titleTr)
     N.cancelReading()
     N.stopBackground()
-    local active = {kind="loading", title=title, text=T("Loading") .. "…", parent=current, frame=0}
+    local active = {kind="loading", title=title, titleTr=titleTr, text=T("Loading") .. "…", parent=current, frame=0}
     active.cancel = function()
         stopAnimation(active)
         if cancel then cancel() end

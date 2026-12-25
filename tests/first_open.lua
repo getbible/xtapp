@@ -31,6 +31,7 @@ local function sleepMenu()
     press("back", "Books and chapters")
     for _=1,8 do press("down") end
     press("ok", "Settings")
+    press("down", "Font")
     press("down")
     press("down")
     return press("ok", "Preview")

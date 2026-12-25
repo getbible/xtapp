@@ -50,8 +50,8 @@ function Header.draw(ctx, g, m, s, label)
     end
     local area = right - left - m.pad
     local title = s.title or "getBible"
-    local face = m.normal
-    if (face:measure(title) or area) > area then face = m.small end
+    local face = m.title
+    if (face:measure(title) or area) > area then face = m.titleSmall end
     local titleHeight = m.single and (m.header - 6) or m.normal.line_height
     label(g, face, left, m.y + (titleHeight - face.line_height) // 2, area, title, true)
     if not m.single then

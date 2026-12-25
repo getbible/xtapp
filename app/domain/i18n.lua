@@ -17,15 +17,34 @@ end
 
 function I.register(ctx, rows)
     local map = catalogue(ctx)
+    local codes = {English="en"}
+    -- The compact v2 list has language names, not codes. A new edition
+    -- may share the script of an existing edition. Never guess between
+    -- different scripts of the same language (e.g. Simplified/Traditional).
     for _, row in ipairs(rows) do
-        if type(row.lang) == "string" and #row.lang <= 16 and row.lang:match("^[a-zA-Z%-]+$") then
+        -- A stale language saved with a reading position must not replace
+        -- the known script for this edition and bypass the font check.
+        if not map[row.id] and type(row.lang) == "string" and #row.lang <= 16
+            and row.lang:match("^[a-zA-Z%-]+$") then
             map[row.id] = row.lang
         end
+        local name, code = row.language, map[row.id]
+        if name and name ~= "" and code then
+            if codes[name] == nil then codes[name] = code
+            elseif codes[name] ~= code then codes[name] = false end
+        end
+    end
+    for _, row in ipairs(rows) do
+        if not map[row.id] and codes[row.language] then map[row.id] = codes[row.language] end
     end
 end
 
+function I.language(ctx, tr)
+    return catalogue(ctx)[tr]
+end
+
 function I.select(ctx, tr, lang)
-    local code = lang or catalogue(ctx)[tr] or "en"
+    local code = lang or I.language(ctx, tr) or "en"
     if code ~= current then
         current, messages = code, nil
         -- API 2.40 rejects right-to-left runs in text_box. Keep navigation

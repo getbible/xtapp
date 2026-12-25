@@ -83,8 +83,10 @@ ctx.state.sleepMode = "favorite"
 check(chapter[17].text, savedCaption) -- No favorite chosen yet.
 ctx.state.favorite = {text="Jesus wept.", reference="John 11:35", tr="web"}
 check("Jesus wept.", "John 11:35  •  WEB", 0)
-ctx.state.favorite = {text="א", reference="John 1:1", tr="hbo"}
-check("The passage could not be loaded.", "Favorite verse  •  HBO", 0)
+ctx.state.favorite = {text="א", reference="Genesis 1:1", tr="codex"}
+check(chapter[17].text, savedCaption) -- Hidden edition, keep the favourite on disk.
+ctx.state.favorite = {text="א", reference="John 1:1", tr="web"}
+check("The passage could not be loaded.", "Favorite verse  •  WEB", 0)
 ctx.state.sleepMode = "daily"
 check(chapter[17].text, savedCaption)
 

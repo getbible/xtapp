@@ -1,5 +1,7 @@
 local Bible = require("domain.bible")
 local Edition = require("domain.edition")
+local Fonts = require("domain.fonts")
+local FontMenu = require("font_menu")
 local connected = require("domain.connection")
 local Jobs = require("domain.jobs")
 local Personal = require("domain.personal")
@@ -66,6 +68,7 @@ local function display(tr, book, name, ch, verses, v, last, daily)
 end
 
 open = function(tr, book, name, ch, v, last, loaded, savedOnly)
+    if not Edition.readable(ctx,tr) then return FontMenu.help(ctx,tr) end
     local function show(verses)
         local changed = reader.tr ~= tr
         -- A bookmark can be selected before its translated caption arrives.
@@ -80,7 +83,7 @@ open = function(tr, book, name, ch, v, last, loaded, savedOnly)
     -- saved Wi-Fi network on request, after the card lookup has missed.
     N.reading(name .. " " .. ch, function(cb)
         Bible.verses(ctx, tr, book, ch, savedOnly or state.offline, cb)
-    end, show, Bible.cancel)
+    end, show, Bible.cancel, tr)
 end
 
 -- Bookmark rows already show the passage. Open its chapter directly in
@@ -92,7 +95,7 @@ end
 -- Commentary links can describe a range. Keep their preview and return
 -- path to the commentary until the reader explicitly chooses to jump.
 local function previewReference(link)
-    local tr = Edition.supported(link.tr) and link.tr or reader.tr
+    local tr = Edition.readable(ctx,link.tr) and link.tr or reader.tr
     local ids = link.verses or {link.v}
     local function preview(verses, _, reason)
         local name = (verses[1] and verses[1].bookName) or link.name or link.label:match("^(.-) %d+:") or "#" .. link.book
@@ -117,7 +120,7 @@ local function previewReference(link)
         end
         N.text(link.label,tr:upper(),table.concat(lines, "\n"),{label=T("Go to verse"),alternate=alternate,run=function()
             display(tr,link.book,name,link.ch,verses,link.v)
-        end})
+        end}).bodyTr = tr
     end
     if tr == reader.tr and link.book == reader.book and link.ch == reader.ch then
         link.name = reader.name
@@ -164,7 +167,7 @@ local function chapters(tr, book, success, paging)
     end, function(rows)
         if #rows == 0 then return N.error("This book has no chapters.") end
         success(rows)
-    end, Bible.cancel)
+    end, Bible.cancel, tr)
 end
 
 local function chooseChapter(tr, book, rows)
@@ -176,7 +179,7 @@ local function chooseChapter(tr, book, rows)
             run=function() open(tr, book.id, book.name, row.id) end}
     end
     N.grid(book.name, tr:upper() .. "  •  " .. T("Chapters"), items,
-        book.id == reader.book and find(rows,reader.ch) or 1, true)
+        book.id == reader.book and find(rows,reader.ch) or 1, true).titleTr = tr
 end
 
 local function chooseBook(tr, rows)
@@ -189,7 +192,7 @@ local function chooseBook(tr, rows)
         for i, book in ipairs(books) do
             items[i] = {label=book.name, run=function() selectBook(book) end}
         end
-        N.grid(title, tr:upper() .. "  •  " .. #books, items, find(books,reader.book))
+        N.grid(title, tr:upper() .. "  •  " .. #books, items, find(books,reader.book)).bodyTr = tr
     end
     local groups = {{},{},{}}
     for _, book in ipairs(rows) do
@@ -200,7 +203,7 @@ local function chooseBook(tr, rows)
     local items = {}
     local current = rows[find(rows,reader.book)]
     if current then
-        items[1] = {label=current.name .. "  •  " .. T("Chapters"), run=function() selectBook(current) end}
+        items[1] = {label=current.name, tr=tr, detail=T("Chapters"), run=function() selectBook(current) end}
     end
     for i, title in ipairs({T("Old Testament"), T("New Testament"), T("Other books")}) do
         local group = groups[i]
@@ -253,7 +256,9 @@ adjacent = function(direction)
 end
 
 local function switch(tr)
+    if not Edition.readable(ctx,tr) then return FontMenu.help(ctx,tr) end
     if tr == reader.tr then
+        reader.fallback = nil
         resume()
         return cacheSelectedNotice(tr)
     end
@@ -317,7 +322,8 @@ local function details(t)
         local version = t.id:upper() .. "  •  SWORD"
         if field(row.version) then version = version .. " " .. row.version end
         if field(row.date) then version = version .. "  •  " .. row.date end
-        N.text(t.name,version,table.concat(lines,"\n"))
+        local page = N.text(t.name,version,table.concat(lines,"\n"))
+        page.titleTr, page.bodyTr = t.id, t.id
     end,Bible.cancel)
 end
 
@@ -328,10 +334,13 @@ local function translations(rows, filter)
             translations(rows,q:lower())
         end)
     end}}
+    local count = 0
     for _, t in ipairs(rows) do
         local desc = t.id:upper() .. (t.language ~= "" and "  •  " .. t.language or "")
-        if not filter or (t.name .. " " .. desc):lower():find(filter,1,true) then
-            items[#items+1] = {label=t.name, detail=desc, run=function()
+        if (not filter or (t.name .. " " .. desc):lower():find(filter,1,true))
+            and Edition.readable(ctx,t.id) then
+            count = count + 1
+            items[#items+1] = {label=t.name, detail=desc, tr=t.id, run=function()
                 N.menu(t.name, desc, {
                     {label=T("Open"),detail=label(ref()),run=function() switch(t.id) end},
                     {label=T("Books"),run=function()
@@ -339,12 +348,16 @@ local function translations(rows, filter)
                     end},
                     {label=T("Translation details"), detail=T("License") .. "  •  " .. T("Source"),
                         run=function() details(t) end}
-                })
+                }).titleTr = t.id
             end}
         end
     end
-    if #items == 1 then return N.error("No results") end
-    N.menu(T("Translations"), (#items-1) .. "  •  " .. reader.tr:upper(),items)
+    if count == 0 and filter then
+        return N.text(T("Translations"), T("No results"),
+            T("Only translations supported by your fonts are shown."), FontMenu.entry(ctx))
+    end
+    items[#items+1] = FontMenu.entry(ctx,true)
+    N.menu(T("Translations"), count .. "  •  " .. reader.tr:upper(),items)
 end
 
 local function catalogue(refresh)
@@ -416,17 +429,17 @@ local function notes()
             -- Keep edits attached to the original note. If its Bible is
             -- hidden, only the jump uses the reader's current edition.
             local tr, name = p.tr, p.name
-            if not Edition.supported(tr) then
+            if not Edition.readable(ctx,tr) then
                 names = names or ctx.json:decode(ctx.package:read("book-names.json"))
                 tr, name = reader.tr, names[tonumber(p.book)] or "#" .. p.book
             end
             local title = name .. " " .. p.ch .. ":" .. p.v
-            items[#items+1] = {label=title .. "  •  " .. p.tr:upper(),detail=p.note,run=function()
+            items[#items+1] = {label=title .. "  •  " .. p.tr:upper(),tr=tr,detail=p.note,detailTr=tr,run=function()
                 local function jump() open(tr,p.book,name,p.ch,p.v) end
                 N.menu(title,p.tr:upper(),{
                     {label=T("Edit note"),run=function() editNote(p,title) end},
                     {label=T("Go to verse"),detail=tr ~= p.tr and tr:upper() or nil,run=jump}
-                })
+                }).titleTr = tr
             end}
         end
     end
@@ -506,15 +519,6 @@ search = function()
     require("search_menu").open(ctx,reader,starter,open)
 end
 
-local function sizeMenu()
-    local options = {}
-    for i, name in ipairs({T("Small"),T("Medium"),T("Large"),T("Very large")}) do
-        local px = ({20,24,30,36})[i]
-        options[i] = {label=name,run=function() state.size=px; resume() end}
-    end
-    N.menu(T("Text size"),reader.title,options)
-end
-
 local function goToVerse()
     local items = {}
     for i,v in ipairs(reader.verses) do
@@ -542,7 +546,7 @@ local function dailyReading(initial)
 end
 
 local function useFavorite()
-    return state.sleepMode == "favorite" and Edition.favorite(state) ~= nil
+    return state.sleepMode == "favorite" and Edition.favorite(ctx) ~= nil
 end
 
 refreshSleepScreen = function()
@@ -557,7 +561,7 @@ end
 setFavorite = function(p, verse, activate)
     local selection = {text=verse.text, reference=label(p), tr=p.tr}
     local encoded = ctx.json:encode(selection)
-    if not encoded or #encoded > 8192 or not ctx.fonts:size(18):measure(verse.text) then
+    if not encoded or #encoded > 8192 or not Fonts.get(ctx,18,p.tr):measure(verse.text) then
         return N.error("Unable to save")
     end
     local function save()
@@ -591,10 +595,11 @@ sleepMenu = function()
         refreshSleepScreen()
     end
     local function chooseSource()
-        local favorite = Edition.favorite(state)
+        local favorite = Edition.favorite(ctx)
         N.menu(T("Show on sleep screen"),T("Sleep screen"),{
             {label=T("Daily verse"),detail=reader.tr:upper(),run=function() change("daily") end},
-            {label=T("Favorite verse"),detail=favorite and (favorite.reference .. "  •  " .. favorite.tr:upper())
+            {label=T("Favorite verse"),detailTr=favorite and favorite.tr,
+                detail=favorite and (favorite.reference .. "  •  " .. favorite.tr:upper())
                 or T("No favorite yet"),run=function()
                 if favorite then return change("favorite") end
                 N.confirm(T("Set as favorite"),label(ref()) .. "  •  " .. reader.tr:upper(),function()
@@ -640,7 +645,8 @@ end
 
 settings = function()
     N.menu(T("Settings"),"getBible",{
-        {label=T("Text size"),run=sizeMenu},
+        {label=T("Text size"),run=function() FontMenu.size(ctx,reader,resume) end},
+        FontMenu.entry(ctx),
         {label=T("Verse layout"),run=function()
             N.menu(T("Verse layout"),reader.title,{
                 {label=T("One verse per line"),run=function() state.paragraphs=false; resume() end},
@@ -675,6 +681,7 @@ function on_load(context)
     ctx, state, refreshing = context, context.state, false
     if ctx.budget then ctx.budget:extend() end
     state.size = state.size or 24
+    Fonts.reset()
     N.init(ctx)
     Personal.load(ctx)
     Bookmarks.reset()
@@ -685,6 +692,11 @@ function on_load(context)
         -- Preserve the original position if a missing card interrupts restore.
         reader.fallback = last
         if last.lang then I.register(ctx, {{id=last.tr, lang=last.lang}}) end
+        if not Edition.readable(ctx,selected) then
+            -- Avoid loading an unreadable chapter. Leave the position
+            -- intact until the user navigates or chooses another Bible.
+            return FontMenu.help(ctx,selected)
+        end
         open(last.tr,last.book,last.name,last.ch,last.v,nil,function()
             reader.resumeOffset = last.offset
             Dashboard.publish(ctx,reader)

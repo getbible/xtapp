@@ -87,7 +87,7 @@
     {
       "name": "ui-cu.json",
       "format": "json",
-      "max_bytes": 8192
+      "max_bytes": 12288
     },
     {
       "name": "ui-da.json",
@@ -157,7 +157,7 @@
     {
       "name": "ui-hy.json",
       "format": "json",
-      "max_bytes": 8192
+      "max_bytes": 12288
     },
     {
       "name": "ui-it.json",
@@ -202,7 +202,7 @@
     {
       "name": "ui-my.json",
       "format": "json",
-      "max_bytes": 12288
+      "max_bytes": 16384
     },
     {
       "name": "ui-nb.json",
@@ -252,7 +252,7 @@
     {
       "name": "ui-ru.json",
       "format": "json",
-      "max_bytes": 8192
+      "max_bytes": 12288
     },
     {
       "name": "ui-sq.json",
@@ -262,7 +262,7 @@
     {
       "name": "ui-sr.json",
       "format": "json",
-      "max_bytes": 8192
+      "max_bytes": 12288
     },
     {
       "name": "ui-sv.json",
@@ -302,7 +302,7 @@
     {
       "name": "ui-uk.json",
       "format": "json",
-      "max_bytes": 8192
+      "max_bytes": 12288
     },
     {
       "name": "ui-vi.json",
