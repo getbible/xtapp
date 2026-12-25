@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    { "type": "image", "x": 19, "y": 9, "w": 46, "h": 46, "value": "bible" },
+    { "type": "text", "x": 77, "y": 12, "w": 249, "h": 40, "field": "reference", "style": "label", "valign": "middle" },
+    { "type": "text", "x": 330, "y": 12, "w": 90, "h": 40, "field": "edition", "style": "caption", "align": "right", "valign": "middle" },
+    { "type": "line", "x": 20, "y": 59, "w": 400, "h": 1, "dash": true },
+    { "type": "text", "x": 20, "y": 69, "w": 400, "h": 130, "field": "verse", "style": "label", "lines": 4, "valign": "middle" }
+  ]
+}

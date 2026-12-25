@@ -34,6 +34,18 @@ Select a verse to bookmark it, write a note, share it, choose a favorite or stud
 
 Open **Edit note** from a verse or the Notes list to change its text. **Delete note** is inside the editor and asks for confirmation. Cancel returns to the draft. On Classic, use Up or Down to choose between editing and deleting, then press OK.
 
+## Dashboard shortcut
+
+On devices with Dynamic Desk, open GetBible once to populate the widget. In the dashboard editor, add **GetBible** and choose a size. Tap anywhere on the tile to open the reader.
+
+| Size | Content |
+| --- | --- |
+| 1×1 | Open Bible icon |
+| 2×1 | Reference, translation and a four-line preview |
+| 2×2 | Reference, translation and up to eight lines of Scripture |
+
+The first opening uses the daily Scripture when available. With no daily reading available, the tile follows the reader’s offline starter passage. When you leave the app, the widget remembers the verse where you stopped. Longer verses continue in the reader. The dashboard uses the same saved position and makes no network requests of its own. Notes and bookmark details stay private. The separate sleep screen keeps its own daily or favorite verse setting.
+
 ## Bookmarks
 
 - **Menu → Bookmarks** combines personal and [shared topics](https://getbible.net/api/bookmarks/). Search using either the local or English name. Each topic shows verses in the current Bible, including bookmarks created in other translations.

@@ -10,6 +10,7 @@ local N = require("navigation")
 local Buttons = require("buttons")
 
 local Daily = require("domain.daily")
+local Dashboard = require("domain.dashboard")
 local I = require("domain.i18n")
 local T = I.t
 local ctx, state, reader, refreshing
@@ -527,6 +528,7 @@ local function dailyReading(initial)
         end, tr)
     end, function(data)
         if data then display(tr,data.book,data.name,data.ch,data.verses,data.v,false,data.ids) end
+        if initial then Dashboard.publish(ctx,reader) end
     end, Daily.cancel)
 end
 
@@ -697,6 +699,7 @@ function on_load(context)
         if last.lang then I.register(ctx, {{id=last.tr, lang=last.lang}}) end
         open(last.tr,last.book,last.name,last.ch,last.v,nil,function()
             reader.resumeOffset = last.offset
+            Dashboard.publish(ctx,reader)
             refreshSleepScreen()
         end)
     else
@@ -730,4 +733,7 @@ function on_leave()
     local start = flow and flow.starts[flow.number]
     if not reader.fallback and start and start[1] == reader.index then p.offset = start[2] end
     state.last, state.translation = p, p.tr
+    -- Publish the final selection once, after pagination resolves the page.
+    -- Scrolling through a chapter should not write every verse to the card.
+    Dashboard.publish(ctx,reader)
 end
