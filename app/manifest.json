@@ -330,5 +330,17 @@
     "interval_sec": 3600,
     "net": true,
     "net_interval_sec": 3600
-  }
+  },
+  "widgets": [
+    {
+      "id": "bible",
+      "name": "GetBible",
+      "lock": false,
+      "layouts": {
+        "1x1": "widgets/bible_1x1.json",
+        "2x1": "widgets/bible_2x1.json",
+        "2x2": "widgets/bible_2x2.json"
+      }
+    }
+  ]
 }

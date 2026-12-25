@@ -1,0 +1,6 @@
+{
+  "frame": false,
+  "nodes": [
+    { "type": "image", "x": 20, "y": 20, "w": 172, "h": 172, "value": "bible" }
+  ]
+}
