@@ -152,7 +152,7 @@ local function rangeHost(invalid)
     function proxy.net:request(opts,receive)
         if opts.url == manifest then
             local reply = {ok=false,status=0,err="io_error"}
-            if opts.headers then
+            if opts.headers and opts.headers.Range then
                 local a,b = opts.headers.Range:match("^bytes=(%d+)%-(%d+)$")
                 a,b = tonumber(a),math.min(tonumber(b),#body-1)
                 local range = "bytes "..(invalid and a+1 or a).."-"..b.."/"..#body
@@ -166,7 +166,9 @@ local function rangeHost(invalid)
     return proxy,module
 end
 local proxy,mod = rangeHost(false)
-download(proxy,mod,"hashes hashes hashes hashes small/books small",true)
+-- The first transport failure also checks whether the browser rejected
+-- User-Agent. Later failures follow the existing byte-range retry policy.
+download(proxy,mod,"hashes hashes hashes hashes hashes small/books small",true)
 proxy,mod = rangeHost(true)
 download(proxy,mod,"hashes hashes hashes hashes",false)
 assert(not Store.status(proxy,"small"))

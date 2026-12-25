@@ -1,5 +1,6 @@
 -- Public getBible Bookmarks v1. One atomic snapshot holds the shared
 -- references and the topic names for languages the reader has opened.
+local Api = require("domain.api")
 local connected = require("domain.connection")
 local Topics = {}
 local ROOT = "https://bookmarks.getbible.net/v1/"
@@ -129,7 +130,7 @@ end
 
 local function request(op, path, done, retries)
     local ctx = op.ctx
-    local job, err = ctx.net:request({url=ROOT .. path .. ".json"}, function(_, res)
+    local job, err = Api.request(ctx, {url=ROOT .. path .. ".json"}, function(_, res)
         if active ~= op then return end
         op.job = nil
         if not res.ok or res.status ~= 200 or res.err or type(res.body) ~= "string"

@@ -1,6 +1,7 @@
 -- getBible Dictionaries v1 and Commentaries v1. Only one study operation is
 -- active at a time. Public indexes live on the card, recent answers in private
 -- storage. No passage, query or annotation is sent when offline is selected.
+local Api = require("domain.api")
 local json = require("domain.bible_json")
 local connected = require("domain.connection")
 local Study = {}
@@ -51,7 +52,7 @@ local function request(op, url, name, receive, retry)
     if op.offline or not ctx.net then return finish(op, nil, "Not available offline.") end
     local opts = {url = url, timeout_ms = 60000}
     if name then opts.save = {to = "files", name = name} end
-    local job, err = ctx.net:request(opts, function(_, response)
+    local job, err = Api.request(ctx, opts, function(_, response)
         if op ~= active then return end
         op.job = nil
         if response.status == 404 then return finish(op, nil, "No entry for this reference.") end

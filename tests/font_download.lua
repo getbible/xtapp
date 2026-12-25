@@ -99,10 +99,118 @@ assert(not next(folder.data))
 ctx,folder = host()
 ctx.files.failWrite = true
 install(ctx,folder,false)
+assert(ctx.requests==1,"A card write error retried the download")
 ctx,folder = host()
 folder.failWrite = true
 install(ctx,folder,false)
 print("Verified font install, offline reuse, collision, cancellation and card failures passed")
+
+-- Keep the host's asynchronous request, cancellation and storage behavior.
+-- Only the HTTP replies vary. The last range is short, and the 96 KiB
+-- boundaries deliberately do not coincide with every 64 KiB hash block.
+local RANGE = 98304
+local function interrupted(reason, change)
+    local ctx,folder = host()
+    local request = ctx.net.request
+    function ctx.net:request(opts,receive)
+        assert(opts.url==font.url)
+        if ctx.requests==0 then
+            assert(opts.save and opts.save.to=="files")
+            ctx.responses[font.url] = {ok=false,status=0,err=reason,saved=false,bytes=0}
+        else
+            local first = (ctx.requests-1)*RANGE
+            local last = math.min(first+RANGE,#raw)-1
+            local range = first .. "-" .. last
+            assert(first<=last and not opts.save,"Unexpected retry or extra range")
+            assert(opts.headers and opts.headers.Range=="bytes=" .. range,"Wrong range " .. range)
+            local reply = {
+                ok=true,status=206,body=raw:sub(first+1,last+1),bytes=last-first+1,
+                headers={["content-range"]="bytes " .. range .. "/" .. #raw},
+            }
+            if change then change(reply,first) end
+            ctx.responses[font.url] = reply
+        end
+        return request(self,opts,receive)
+    end
+    return ctx,folder
+end
+
+ctx,folder = interrupted("io_error")
+install(ctx,folder,true)
+assert(ctx.requests==4,"Expected one failed save and three ranges")
+
+-- Drop the second range once. A retry must keep the first 96 KiB and
+-- request exactly the missing bytes, without duplicating progress.
+ctx,folder = interrupted("io_error")
+local previous,missed = ctx.net.request
+local progress = {}
+ctx.device = {keep_awake=function(self,ms) self.awake = ms end}
+function ctx.net:request(opts,receive)
+    if ctx.requests==2 and not missed then
+        assert(ctx.files:size("gb-font-1.tmp")==RANGE)
+        missed = opts.headers.Range
+        return ctx:after(1,function() receive(ctx,{ok=false,status=0,err="timeout"}) end)
+    end
+    if ctx.requests==2 then assert(opts.headers.Range==missed) end
+    return previous(self,opts,receive)
+end
+Download.install(ctx,font,function(name,err)
+    assert(name==font.name and not err)
+end,function(count,total)
+    assert(total==#raw and ctx.device.awake>0)
+    progress[#progress+1] = count
+end)
+ctx:drain()
+clean(ctx)
+assert(missed and ctx.device.awake==0 and #progress==3)
+assert(progress[1]==RANGE and progress[2]==2*RANGE and progress[3]==#raw)
+assert(folder.data[font.name:lower()]==raw)
+
+-- A preview proxy can omit Content-Range. Keep checking the actual bytes.
+ctx,folder = interrupted("timeout",function(reply) reply.headers = {} end)
+install(ctx,folder,true)
+assert(ctx.requests==4)
+
+-- Reject the second part even after staging the first. A short body is
+-- invalid even when the advertised byte count still matches the request.
+for _,change in ipairs({
+    function(reply) reply.headers["content-range"] = "bytes 0-98303/" .. #raw end,
+    function(reply) reply.body = reply.body:sub(1,-2) end,
+    function(reply) reply.status = 200 end,
+}) do
+    ctx,folder = interrupted("io_error",function(reply,first)
+        if first==RANGE then change(reply) end
+    end)
+    install(ctx,folder,false)
+    assert(ctx.requests==3,"Invalid range did not stop the transfer")
+end
+
+-- A same-length substitution passes HTTP validation. Only the complete
+-- digest can detect this when the proxy hides the Content-Range header.
+ctx,folder = interrupted("io_error",function(reply,first)
+    reply.headers = {}
+    if first==2*RANGE then reply.body = reply.body:sub(1,-2) .. "?" end
+end)
+install(ctx,folder,false)
+assert(ctx.requests==4)
+
+ctx,folder = interrupted("timeout")
+Download.install(ctx,font,function() error("Cancelled range completed") end)
+while ctx.requests<3 do assert(ctx:tick(),"Second range was never requested") end
+assert(ctx.net.busy and next(ctx.files.data),"Expected a staged part and pending request")
+Download.cancel()
+ctx:drain()
+clean(ctx)
+assert(ctx.requests==3 and not next(folder.data))
+
+ctx,folder = interrupted("no_network")
+install(ctx,folder,false)
+assert(ctx.requests==1,"No connection should prevent a range retry")
+ctx,folder = host()
+ctx.state.offline = true
+install(ctx,folder,false)
+assert(ctx.requests==0,"Offline mode must not make a request")
+print("Font range fallback, validation, cancellation and offline behavior passed")
 
 -- A download must be an explicit translation choice. Returning from the
 -- system font picker is a fresh session, including when the user cancelled.
@@ -202,3 +310,33 @@ assert(read():find("믿음",1,true))
 assert(korean.state.translation=="korean" and not korean.state.fontRequest)
 on_leave()
 print("Font selection, activation, cancellation, search and session restore passed")
+
+-- The Studio host can expose a Fonts handle and allow size lookups, yet
+-- return not_supported on the first write. Do not fetch a file it cannot
+-- install. The manual link must point to the same pinned file.
+local studio,press = session(false)
+assert(studio.folder:write("gb-font-check-1.tmp","leave this alone"))
+local checks = 0
+function studio.folder:write(name)
+    assert(name=="gb-font-check-2.tmp")
+    checks = checks+1
+    return nil,"not_supported"
+end
+press()
+for _,keyName in ipairs({"back","down","down","ok","down","ok"}) do press(keyName) end
+for i=1,2 do
+    local instructions = press("ok")
+    assert(instructions:find(font.name,1,true) and instructions:find("preview settings",1,true))
+    assert(not instructions:find("Unable to save",1,true))
+    press("back")
+end
+assert(checks==1 and studio.folder:read("gb-font-check-1.tmp")=="leave this alone")
+for _,url in ipairs(studio.urls) do assert(url~=font.url) end
+press("ok")
+local target
+studio.qr = {}
+function studio.qr:encode(url) target=url end
+press("ok")
+assert(target==font.url and studio.state.translation=="kjv" and not studio.state.fontRequest)
+on_leave()
+print("Read-only Studio font setup and pinned download link passed")
