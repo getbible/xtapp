@@ -1,0 +1,101 @@
+[
+  {
+    "path": "noto/NotoSans-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSans/NotoSans-Regular.ttf",
+    "bytes": 569208,
+    "sha256": "b85c38ecea8a7cfb39c24e395a4007474fa5a4fc864f6ee33309eb4948d232d5",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2015-2021 Google LLC. All Rights Reserved."
+  },
+  {
+    "path": "noto/NotoSansArmenian-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansArmenian/NotoSansArmenian-Regular.ttf",
+    "bytes": 30876,
+    "sha256": "c3332abfe298018517d7f5b687a9c0f5c92f163ea9258f23934eaa7a9378f40e",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2015-2019 Google LLC. All Rights Reserved."
+  },
+  {
+    "path": "noto/NotoSansCherokee-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansCherokee/NotoSansCherokee-Regular.ttf",
+    "bytes": 94600,
+    "sha256": "b1fc4e947c0647dc79e88a6583c3b50d81d533732cd9be821d4d4999def842cd",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2016 Google Inc. All Rights Reserved."
+  },
+  {
+    "path": "noto/NotoSansCoptic-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansCoptic/NotoSansCoptic-Regular.ttf",
+    "bytes": 50472,
+    "sha256": "7f3e5f77493cdcd27ac58a5a647572e59fd1b62496d7b998b0101846a20b727a",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2017 Google Inc. All Rights Reserved."
+  },
+  {
+    "path": "noto/NotoSansGothic-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansGothic/NotoSansGothic-Regular.ttf",
+    "bytes": 11668,
+    "sha256": "a3ff9d9e48bbd509746439bdabd2528182e81c9690120fad051827cde85da84a",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2017 Google Inc. All Rights Reserved."
+  },
+  {
+    "path": "noto/NotoSansMalayalam-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansMalayalam/NotoSansMalayalam-Regular.ttf",
+    "bytes": 111724,
+    "sha256": "42eb462ff13e820ebbeaaec4e7b426bd1de145d02cef8b634f5a3efd376b513c",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2018 Google Inc. All Rights Reserved."
+  },
+  {
+    "path": "noto/NotoSansMyanmar-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansMyanmar/NotoSansMyanmar-Regular.ttf",
+    "bytes": 195408,
+    "sha256": "9dd2bc76a822a974efce803a4b07302d14d01d5c1fa9e33a258d15a9cb513a7d",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2015-2002 Google Inc. All Rights Reserved."
+  },
+  {
+    "path": "noto/NotoSansThai-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansThai/NotoSansThai-Regular.ttf",
+    "bytes": 37752,
+    "sha256": "404ddfb5ed0aaa6b6ec8a85700d682978992062d67da93903967b56cbd9a4acc",
+    "licence": "noto/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/LICENSE",
+    "copyright": "Copyright 2016 Google Inc. All Rights Reserved."
+  },
+  {
+    "path": "nanum/NanumGothic-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/nanumgothic/NanumGothic-Regular.ttf",
+    "bytes": 2054744,
+    "sha256": "76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31",
+    "licence": "nanum/OFL.txt",
+    "licence_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/nanumgothic/OFL.txt",
+    "copyright": "Copyright © 2011 NHN Corporation. All rights reserved. Font designed by Sandoll Communications Inc."
+  },
+  {
+    "path": "kosugi/Kosugi-Regular.ttf",
+    "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/apache/kosugi/Kosugi-Regular.ttf",
+    "bytes": 2288848,
+    "sha256": "f5e81d6a6b865d9b88c54d2d3c16bcaa3b239dfcefaf2a62976ac9dc7574bab7",
+    "licence": "kosugi/LICENSE.txt",
+    "licence_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/apache/kosugi/LICENSE.txt",
+    "copyright": "Copyright 2010 The Kosugi Project Authors (https://github.com/googlefonts/kosugi)"
+  },
+  {
+    "path": "lxgw/LXGWNeoXiHei.ttf",
+    "source": "https://github.com/lxgw/LxgwNeoXiHei/releases/download/v1.309/LXGWNeoXiHei.ttf",
+    "bytes": 7475784,
+    "sha256": "2e938517d1bb2d23c452829bac6c2830a4577d9eebbad22445c5c4191eb4308f",
+    "licence": "lxgw/LICENSE.md",
+    "licence_source": "https://raw.githubusercontent.com/lxgw/LxgwNeoXiHei/v1.309/LICENSE.md",
+    "copyright": "Copyright(c) 2021-2026 LXGW; Information-technology Promotion Agency, Japan (IPA), 2003-2019. You must accept \"https://opensource.org/licenses/IPA/\" to use this product."
+  }
+]

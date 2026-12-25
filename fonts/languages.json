@@ -1,0 +1,75 @@
+{
+  "kosugi/Kosugi-Regular.ttf": [
+    "ja"
+  ],
+  "lxgw/LXGWNeoXiHei.ttf": [
+    "zh",
+    "zh-Hans",
+    "zh-Hant"
+  ],
+  "nanum/NanumGothic-Regular.ttf": [
+    "ko"
+  ],
+  "noto/NotoSans-Regular.ttf": [
+    "af",
+    "br",
+    "cs",
+    "cu",
+    "da",
+    "de",
+    "el",
+    "eo",
+    "es",
+    "et",
+    "eu",
+    "fi",
+    "fr",
+    "grc",
+    "hr",
+    "hu",
+    "it",
+    "la",
+    "lt",
+    "lv",
+    "mg",
+    "mi",
+    "mn",
+    "nb",
+    "nl",
+    "nn",
+    "pl",
+    "pon",
+    "pt",
+    "rmq",
+    "ro",
+    "ru",
+    "sq",
+    "sr",
+    "sv",
+    "tr",
+    "tsg",
+    "uk",
+    "vi"
+  ],
+  "noto/NotoSansArmenian-Regular.ttf": [
+    "hy"
+  ],
+  "noto/NotoSansCherokee-Regular.ttf": [
+    "chr"
+  ],
+  "noto/NotoSansCoptic-Regular.ttf": [
+    "cop"
+  ],
+  "noto/NotoSansGothic-Regular.ttf": [
+    "got"
+  ],
+  "noto/NotoSansMalayalam-Regular.ttf": [
+    "mlf"
+  ],
+  "noto/NotoSansMyanmar-Regular.ttf": [
+    "my"
+  ],
+  "noto/NotoSansThai-Regular.ttf": [
+    "th"
+  ]
+}
