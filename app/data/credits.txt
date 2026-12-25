@@ -4,19 +4,20 @@ Copyright © 2026 True Christian Church
 https://truechristian.church/
 Apache License 2.0
 
-App support
+App Functionality Support
 https://git.vdm.dev/getBible/support
 
 Source code
 https://github.com/getbible/xtapp
 
-The CrossWire Bible Society lists getBible as a SWORD front end.
-https://wiki.crosswire.org/Frontends:getBible
+GetBible is an open-source platform and a recognised front end for the CrossWire Bible Society’s SWORD Project. United by a shared commitment to making God’s Word accessible to everyone, GetBible provides a unified collection of APIs that remain synchronised with their corresponding SWORD modules, preserving the integrity and consistency of the source material.
 
-The getBible builders keep every Bible translation in sync with its CrossWire SWORD module.
+Each Bible translation, dictionary and commentary remains subject to its respective copyright, licensing and distribution terms.
+
+https://wiki.crosswire.org/Frontends:getBible
 https://getbible.net/project/builders/
 
-Each translation has its own distribution terms. Choose a Bible under Translations and open Translation details for its license, attribution and source.
+Choose a Bible under Translations and open Translation details for its license, attribution and source.
 https://getbible.net/api/bible/
 
 Third-party notices

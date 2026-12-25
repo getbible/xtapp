@@ -43,11 +43,14 @@ on_load(ctx)
 render()
 local text = about()
 local introduction = {
-    "GetBible is a front-end for the CrossWire Bible Society - Sword modules.",
-    "GetBible's APIs are in perfect sync with the CrossWire modules.",
-    "Each translation, dictionary and commentary has its own distribution terms."
+    "GetBible is an open-source platform and a recognised front end for the CrossWire Bible Society’s SWORD Project.",
+    "United by a shared commitment to making God’s Word accessible to everyone, GetBible provides a unified collection of APIs that remain synchronised with their corresponding SWORD modules, preserving the integrity and consistency of the source material.",
+    "Each Bible translation, dictionary and commentary remains subject to its respective copyright, licensing and distribution terms."
 }
-assert(text:find("GetBible\n"..table.concat(introduction," "),1,true))
+local function statement()
+    return T(introduction[1]) .. " " .. T(introduction[2]) .. "\n\n" .. T(introduction[3])
+end
+assert(text:find("GetBible\n"..statement(),1,true))
 assert(not text:find("About",1,true) and not text:find("•  XTApp",1,true))
 assert(not text:find("John 3") and not text:find("GPL") and not text:find("getbible/app"))
 local titles = {
@@ -82,7 +85,36 @@ press("back")
 press("back")
 press("back")
 
--- On rotation the paragraph must remain visible above the touch targets.
+-- Read through every page in each orientation. A long translation may
+-- push the first link onto another page but must never hide a paragraph.
+local function checkPages(lang)
+    local expected, consumed = statement(), 0
+    local links, pages = {}, 0
+    render()
+    repeat
+        pages = pages+1
+        assert(pages <= 10,lang)
+        for _,line in ipairs(g.texts) do
+            if line ~= "GetBible" and #line > 0 and expected:sub(consumed+1,consumed+#line) == line then
+                consumed = consumed+#line
+            end
+            for i,title in ipairs(titles) do
+                if line == T(title) then
+                    assert(not links[i],lang.." repeated "..title)
+                    links[i] = true
+                end
+            end
+        end
+        local page,count = g.texts[#g.texts]:match("^(%d+) / (%d+)$")
+        assert(tonumber(page)==pages,lang)
+        if page == count then break end
+        press("right")
+    until false
+    assert(consumed == #expected,lang.." missing text")
+    for i,title in ipairs(titles) do assert(links[i],lang.." missing "..title) end
+    for _=2,pages do press("left") end
+end
+
 local seen = {}
 for tr,lang in pairs(ctx.json:decode(ctx.package:read("languages.json"))) do
     if not seen[lang] then
@@ -91,12 +123,7 @@ for tr,lang in pairs(ctx.json:decode(ctx.package:read("languages.json"))) do
         about()
         for _, wh in ipairs({{480,800},{800,480},{552,768},{768,552},{758,1024},{1024,758}}) do
             ctx.screen.width,ctx.screen.height = wh[1],wh[2]
-            local visible = render()
-            for _,sentence in ipairs(introduction) do
-                assert(visible:find(T(sentence),1,true),lang.." "..wh[1].."x"..wh[2])
-            end
-            assert(visible:find(T("Documentation"),1,true),lang)
-            assert(visible:find("https://getbible.net/",1,true))
+            checkPages(lang.." "..wh[1].."x"..wh[2])
         end
         press("back")
         press("back")
@@ -105,6 +132,36 @@ for tr,lang in pairs(ctx.json:decode(ctx.package:read("languages.json"))) do
 end
 assert(ctx.requests == 0)
 print("About, offline links, rotation and CrossWire attribution passed")
+
+-- Exercise the text-only page path on a short display. A swipe or OK
+-- advances through the statement, and only tapping a link opens its QR.
+do
+    local View = require("view")
+    local small,canvas = Support.new(480,320)
+    local page = {kind="menu",title="GetBible",intro=statement():rep(2),introAt=1,
+        items={{label="Documentation",detail=urls[1]},{label="Support",detail=urls[4]}}}
+    local function drawPage()
+        View.draw(small,canvas,page)
+        return page._layout
+    end
+    local function swipe(direction)
+        View.input(small,{type="pointer",gesture=direction,phase="up"},page)
+        return drawPage()
+    end
+    local layout = drawPage()
+    assert(layout.last == 0 and layout.aboutPage == 1)
+    assert(View.input(small,{type="key",key="ok",phase="down"},page) == "handled")
+    assert(drawPage().aboutPage == 2)
+    assert(swipe("swipe_right").aboutPage == 1)
+    for _=2,#layout.aboutPages do
+        layout = swipe("swipe_left")
+        if layout.last > 0 then break end
+    end
+    assert(layout.last > 0)
+    local action,index = View.input(small,{type="pointer",gesture="tap",phase="up",
+        x=layout.x+10,y=layout.top+layout.row//2},page)
+    assert(action == "select" and index == 1)
+end
 
 -- Only a selected translation's details may request its distribution notice.
 -- A missing license field does not hide the original module attribution.
