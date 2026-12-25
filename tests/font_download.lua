@@ -82,6 +82,7 @@ local alternate = install(ctx,folder,true)
 assert(alternate:lower()~=font.name:lower() and folder.data[font.name:lower()]==changed)
 
 ctx,folder = host()
+assert(ctx.files:write("gb-font-1.tmp","existing file"))
 Download.install(ctx,font,function() error("Cancelled request completed") end)
 for _=1,32 do
     if ctx.net.busy or not ctx:tick() then break end
@@ -89,6 +90,8 @@ end
 assert(ctx.net.busy,"Download did not start")
 Download.cancel()
 ctx:drain()
+assert(ctx.files:read("gb-font-1.tmp")=="existing file")
+assert(ctx.files:remove("gb-font-1.tmp"))
 clean(ctx)
 assert(not next(folder.data))
 

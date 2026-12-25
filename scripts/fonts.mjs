@@ -8,8 +8,18 @@ import {fileURLToPath} from 'node:url'
 
 const root = fileURLToPath(new URL('../',import.meta.url))
 const git = (...args) => execFileSync('git',args,{cwd:root,maxBuffer:64*1024*1024})
-const revision = git('rev-parse','--verify',(process.argv[2] || 'HEAD') + '^{commit}').toString().trim()
-const assignments = JSON.parse(git('show',revision + ':fonts/languages.json'))
+const out = root + 'app/data/fonts.json'
+const check = process.argv.includes('--check')
+const ref = process.argv.slice(2).find(arg => arg !== '--check')
+// CI has a shallow checkout. Validate the working files against the URLs
+// already in the index, without repinning them after unrelated commits.
+const local = check && !ref
+const revision = local
+    ? JSON.parse(readFileSync(out))[0].url.split('/')[5]
+    : git('rev-parse','--verify','--end-of-options',(ref || 'HEAD') + '^{commit}').toString().trim()
+assert.match(revision,/^[a-f0-9]{40}$/)
+const source = path => local ? readFileSync(root+'fonts/'+path) : git('show',revision+':fonts/'+path)
+const assignments = JSON.parse(source('languages.json'))
 const enabled = new Set(Object.values(JSON.parse(readFileSync(root + 'app/data/languages.json'))))
 const assigned = new Set()
 const names = new Set()
@@ -25,7 +35,7 @@ for (const [path,languages] of Object.entries(assignments)) {
         assert(enabled.has(lang) && !assigned.has(lang),'Unknown or repeated language ' + lang)
         assigned.add(lang)
     }
-    const data = git('show',revision + ':fonts/' + path)
+    const data = source(path)
     assert(data.readUInt32BE(0) === 0x00010000 && data.length >= 12,'Expected TrueType ' + name)
     const blocks = []
     for (let at=0; at<data.length; at+=65536) blocks.push(sha(data.subarray(at,at+65536)))
@@ -43,8 +53,7 @@ if (!manifest.permissions.includes('folders')) manifest.permissions.push('folder
 const entry = manifest.data_files.find(file => file.name === 'fonts.json')
 if (!entry) manifest.data_files.push({name:'fonts.json',format:'json',max_bytes:32768})
 assert(Buffer.byteLength(json) <= (entry?.max_bytes || 32768),'Font index exceeds package limit')
-const out = root + 'app/data/fonts.json'
-if (process.argv.includes('--check')) {
+if (check) {
     assert.deepEqual(JSON.parse(readFileSync(manifestPath)),manifest,'Stale manifest')
     assert.equal(readFileSync(out,'utf8'),json,'Stale font index')
 } else {
