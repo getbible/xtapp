@@ -2,7 +2,7 @@
   "app_id": "getbible-171619af",
   "display_name": "getBible",
   "author": "Llewellyn",
-  "description": "Read Scripture offline. The optional daily sleep screen checks for new verses over Wi-Fi.",
+  "description": "Explore over 100 Bible translations online or download your favourites to read offline. Jump to any verse, search Scripture, take notes, organise bookmarks by topic and share passages with a QR code.",
   "version": "0.1.1",
   "api": "2.40",
   "entry": "index.lua",
