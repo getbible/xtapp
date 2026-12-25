@@ -30,6 +30,15 @@ function N.text(title, subtitle, text)
     return N.show({kind="text", title=title, subtitle=subtitle, text=text, size=ctx.state.size, parent=current})
 end
 
+-- Generate a scannable link locally. The reader never requests the URL.
+function N.link(title, url)
+    local size = math.min(ctx.screen.width, ctx.screen.height) // 2
+    local code = ctx.qr and ctx.qr:encode(url, {size=size})
+    if not code then return N.text(title, "getBible", url) end
+    N.show({kind="link", title=title, subtitle=T("Scan with your phone"), url=url,
+        code=code, parent=current, cancel=function() code:release() end})
+end
+
 function N.preview(verse)
     N.show({kind="preview", parent=current, verse=verse})
 end

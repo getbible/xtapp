@@ -1,5 +1,20 @@
 getBible XTApp
+https://getbible.net/
+Copyright © 2026 True Christian Church
+https://truechristian.church/
+Apache License 2.0
+
+App support
+https://git.vdm.dev/getBible/support
+
+Source code
 https://github.com/getbible/xtapp
+
+The CrossWire Bible Society lists getBible as a SWORD front end.
+getBible keeps every Bible translation in sync with its CrossWire module.
+https://wiki.crosswire.org/Frontends:getBible
+
+Third-party notices
 
 getBible.life open Bible mark and slogan supplied by getBible.
 Interface translations adapted from getbible/app.

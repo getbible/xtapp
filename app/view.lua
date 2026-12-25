@@ -136,6 +136,16 @@ end
 local function menu(g, m, s)
     local n = #s.items
     s.index = clamp(s.index, n)
+    if s.intro then
+        local opts = {font=m.small, wrap="word", line_gap=3}
+        local height = m.bottom - m.top - m.pad - 84
+        local _, used, bytes = m.small:layout(s.intro, m.w, height, opts)
+        if bytes == #s.intro then
+            g:text_box(m.x, m.top, m.w, used, s.intro, opts)
+            m.headerEnd = m.top
+            m.top = m.top + used + m.pad
+        end
+    end
     -- A consistent row height across pages keeps touch targets in place.
     if s._details == nil or s._items ~= s.items then
         s._details, s._items = false, s.items
@@ -322,6 +332,16 @@ local function document(g, m, s)
     end
 end
 
+local function link(ctx, g, m, s)
+    local side = s.code.width
+    local opts = {font=m.small, align="center", wrap="word", line_gap=3}
+    local _, linesHeight = m.small:layout(s.url, m.w, m.bottom - m.top, opts)
+    local top = m.top + (m.footer + m.footHeight - m.top - side - linesHeight - m.pad) // 2
+    g:image(s.code, m.x + (m.w - side) // 2, top,
+        {w=side, h=side, invert=ctx.device:display().dark})
+    g:text_box(m.x, top + side + m.pad, m.w, linesHeight, s.url, opts)
+end
+
 function View.draw(ctx, g, s)
     if not s._layout or s.lastPage or s._layout.size ~= s.size
         or s._layout.width ~= ctx.screen.width then ctx.budget:extend() end
@@ -330,7 +350,9 @@ function View.draw(ctx, g, s)
     s._layout = m
     g:clear(0)
     header(ctx, g, m, s)
-    if s.kind == "menu" then menu(g, m, s) else document(g, m, s) end
+    if s.kind == "menu" then menu(g, m, s)
+    elseif s.kind == "link" then link(ctx, g, m, s)
+    else document(g, m, s) end
 end
 
 local function turn(s, m, delta, byRow)
@@ -358,6 +380,7 @@ end
 
 local function tap(s, m, x, y)
     if y < m.top then
+        if m.headerEnd and y >= m.headerEnd then return end
         -- The full-height hit area extends beyond the compact button outline.
         if x >= m.x + m.w - m.button - 8 or s.kind == "reader" then
             return s.kind == "reader" and "menu" or "back"
@@ -394,6 +417,7 @@ function View.input(ctx, ev, s)
     if ev.type == "key" and ev.phase == "down" then
         local key = ev.key
         if key == "ok" then
+            if s.kind == "link" then return "back" end
             if s.kind == "text" or not m.last or m.last == 0 then return "handled" end
             return "select", s.index
         elseif key == "up" or key == "down" then
