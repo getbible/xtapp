@@ -15,6 +15,7 @@ On the first launch, getBible opens the daily Scripture in the **King James Vers
 | Action | Keys | Touch |
 | --- | --- | --- |
 | Open navigation | Back | Tap the three lines |
+| Search | Back, then Search | Tap the magnifying glass |
 | Settings | Back, then Settings | Tap the sliders |
 | Browse books | Back, then Books and chapters | Tap the reference |
 | Move in a grid | Direction keys, then OK | Tap a cell or swipe to change page |
@@ -22,6 +23,8 @@ On the first launch, getBible opens the daily Scripture in the **King James Vers
 | Select a verse | Up or Down, then OK | Tap the verse number or text |
 | Open an item | Up or Down, then OK | Tap its row |
 | Go back or stop a transfer | Back | Tap Back |
+
+The header follows the device’s touch capability. On X4 Classic the reference and translation use the full width. Press Back once while reading to open the menu, use the direction keys to move, and press OK to select. Back inside a menu returns one level.
 
 **Books and chapters** offers the current book, testament groups, other books when present, and a name search. The grids follow each edition’s published books and chapters. Underlined chapters are saved locally. **Go to verse** uses the actual verse numbers. **Translations → Open** keeps the same reference where available. **Settings** offers four text sizes and separate verse lines or continuous text with selectable inline numbers. Bible v2 supplies plain verse text. The continuous layout follows the screen width.
 
@@ -46,13 +49,17 @@ Open a verse to add a bookmark, write a note, choose a favorite or consult dicti
 
 ## Downloads and privacy
 
-Open **Downloads** to save a book or an entire translation. Keep the app in the foreground while the transfer runs. Back stops it. Run the same command again to resume. **Saved chapters** lists the local material. **Offline** blocks network requests and **Online** permits them again. Removing a translation's downloaded text preserves personal entries.
+Use **Downloads → Download translation** to save the selected Bible for offline reading. **Download book** saves just the current book. The card stores book and chapter lists, chapter text and the selected edition’s notice. Without Wi-Fi you can reopen the app, browse, search saved chapters and read without changing any settings. If only individual chapters were saved, the reader can build the missing navigation lists from those chapters.
+
+Keep the app in the foreground while the transfer runs. Back stops it. Run the same command again to resume. **Saved chapters** lists the local material. **Offline** blocks network requests and **Online** permits them again. Removing a translation's downloaded text preserves personal entries.
 
 The XTApp network API can save at most 8 MiB in one response. A one-byte range request checks the translation's uncompressed size. When the whole edition fits, the reader downloads it in one file. Larger editions and unknown sizes use the book endpoints. A book that cannot be downloaded as one file can fall back to individual chapters. An interrupted connection is retried twice with backoff. A failed card write stops the operation so the user can check available storage.
 
 The importer reads 32 KiB at a time and stores verse numbers and text with a checksummed index per translation. New v2 downloads use separate files. Older preview data remains available as an offline fallback. The v2 KJV sample contained 8,862,703 source bytes and used about 4.6 MiB on the card after importing 66 books. The full file exceeds the host limit, so the reader retrieves those books individually. Allow extra card space for the temporary response during download.
 
-With a saved v2 catalogue and a valid clock, the reader checks translation revisions on the first online foreground Bible request at least seven days after the previous check. If a revision changes, the reader refreshes saved records as they are opened. Repeating **Download translation** refreshes the whole edition. A failed check leaves the saved text available.
+With a valid clock, the first connected foreground Bible request after seven days checks the compact v2 translation index. An unchanged translation hash ends the check. A changed hash triggers a comparison of book hashes when that translation is used. For individually saved chapters, the reader compares chapter hashes within changed books. Bulk v2 files omit chapter hashes, so a changed bulk book is fetched once and identical chapter data is reused. Repeating **Download translation** also checks the remaining books and fills gaps. Public bookmarks check their own small index weekly when opened.
+
+The published hashes identify revisions. A local CRC checks each stored record when read. A failed check leaves the saved text available. Disconnected readers skip revision checks, and saved text has no expiry date.
 
 - **Search saved chapters** checks the selected Bible on the device and returns up to 100 matches. Lua's built-in case folding covers ASCII. **Online search** sends the query to [getBible Search v2](https://getbible.net/api/search/v2/) and pages through the results.
 - Public chapter, catalogue and dictionary index files live in the app’s card directory. The app uses private storage for notes, bookmarks, daily readings and the most recent 96 study answers. Read a study entry online first to make it available offline.
@@ -96,7 +103,7 @@ Copyright © 2026 [True Christian Church](https://truechristian.church/). The ge
 
 The interface resources derived from getbible/app carry their upstream [GPLv3](app/data/gpl-3.txt) terms. The [project credits](app/data/credits.txt) describe the SWORD integration and identify the getBible.life artwork. Each translation and study module retains its own distribution terms. The [bundled excerpt notice](app/data/john3-notice.json) accompanies the starter chapter.
 
-Open **Translations → select an edition → Translation details** to read that module’s license, attribution, source, version and date. The original notices can include restrictions. A blank license is explicitly marked as unspecified. The reader browses the compact v2 `translations.txt` index. It requests the last 16 KiB of the selected edition for its distribution fields when viewing details or saving a book or Bible. If the server does not support ranges or the metadata layout changes, it streams the [JSON catalogue](https://api.getbible.net/v2/translations.json) and extracts only the chosen record. The notice is then available offline. The JSON helper under tests is MIT-licensed and excluded from the Studio package.
+Open **Translations → select an edition → Translation details** to read that module’s license, attribution, source, version and date. The original notices can include restrictions. A blank license is explicitly marked as unspecified. The reader browses the compact v2 `translations.txt` index. After opening an edition, the reader caches its notice in the background. Viewing details and downloading a book or Bible also check for the notice. If needed, the reader requests the last 16 KiB of that edition for its distribution fields. If the server does not support ranges or the metadata layout changes, it streams the [JSON catalogue](https://api.getbible.net/v2/translations.json) and extracts only the chosen record. If a newer notice cannot be fetched, the last saved copy stays available offline and is labelled **Saved locally**. The JSON helper under tests is MIT-licensed and excluded from the Studio package.
 
 To reproduce the starter chapter, its notice, fallback book names and the language map from v2, run the following commands from the repository root and review the resulting changes.
 

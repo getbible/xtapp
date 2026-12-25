@@ -2,6 +2,8 @@
 package.path = "app/?.lua;" .. package.path
 local Topics = require("domain.topics")
 local ctx = require("tests.support").new()
+local clock = {valid=true, epoch_sec=1798000000}
+function ctx.clock:now() return clock end
 local root = "https://bookmarks.getbible.net/v1/"
 local function respond(path, value)
     ctx.responses[root .. path .. ".json"] = assert(ctx.json:encode(value))
@@ -53,6 +55,29 @@ assert(get("zh-Hant")[2].name == "洗禮" and ctx.requests == 5)
 assert(get("fr")[1].name == "Adultery" and ctx.requests == 6)
 assert(get("af",true)[2].name == "Owerspel" and ctx.requests == 6)
 
+-- A weekly online check reads the small index only. A failed request leaves
+-- the last successful check intact and the next opening can retry.
+local week = 7 * 86400
+clock.epoch_sec = clock.epoch_sec + week - 1
+assert(get("af")[2].name == "Owerspel" and ctx.requests == 6)
+clock.epoch_sec = clock.epoch_sec + 1
+assert(get("af", true) and ctx.requests == 6)
+clock.valid = false
+assert(get("af") and ctx.requests == 6)
+clock.valid = true
+ctx.device = {radios=function() return {wifi_connected=false} end}
+assert(get("af")[2].name == "Owerspel" and ctx.requests == 6)
+ctx.device = nil
+ctx.responses[root.."index.json"] = {ok=false, err="timeout"}
+rows, err, cached = get("af")
+assert(cached and not err and rows[2].name == "Owerspel" and ctx.requests == 7)
+respond("index", index)
+rows, err, cached = get("af")
+assert(cached and not err and ctx.requests == 8 and ctx.urls[8] == root.."index.json")
+package.loaded["domain.topics"] = nil
+Topics = require("domain.topics")
+assert(get("af") and ctx.requests == 8)
+
 -- Never replace a good snapshot with a truncated update, invalid coordinates,
 -- an unrelated locale or a partial private write.
 index.checksum, index.catalog_version = string.rep("2",64), 3
@@ -82,8 +107,11 @@ assert(ctx:tick())
 Topics.cancel()
 ctx:drain()
 assert(ctx.requests == before + 2 and get("af",true)[1].name == "Baptism")
-rows, err, cached = get("af", false, true)
+clock.epoch_sec = clock.epoch_sec + week
+before = ctx.requests
+rows, err, cached = get("af")
 assert(not cached and not err and rows[1].name == "Doop")
+assert(ctx.requests == before + 3 and get("af") and ctx.requests == before + 3)
 assert(get("af",true)[1].name == "Doop" and get("zh-Hant",true)[2].name == "洗禮")
 assert(Topics.remove(ctx) and not Topics.cached(ctx))
 assert(not get("af", true) and ctx.storage:read("personal-v1.json") == "private")

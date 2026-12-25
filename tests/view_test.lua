@@ -56,6 +56,11 @@ local function checkChapter(size)
     assert(layout.y >= 8 and layout.footHeight < 50)
     assert(touch(s, layout.x + layout.w - 1, 22) == "menu")
     assert(touch(s, layout.x + layout.w - layout.button - 5, 22) == "settings")
+    local search = layout.x + layout.w - 3 * layout.button
+    assert(touch(s, search - 1, 22) == "books")
+    assert(touch(s, search, 22) == "search")
+    assert(touch(s, search + layout.button - 1, layout.top - 1) == "search")
+    assert(touch(s, search + layout.button, 22) == "settings")
     assert(key(s, "right") == "handled")
     assert(key(s, "right") == "handled") -- Repeat before refresh must not skip a chapter.
     View.draw(ctx, g, s)
@@ -163,6 +168,21 @@ for _, size in ipairs({{480, 800}, {552, 768}, {758, 1024}}) do
     end
 end
 
+-- Classic and Pro report the same screen dimensions. Only the input
+-- capability determines how much room the reference can use.
+ctx.input.pointer = false
+local classic = {kind="reader", title="1 Thessalonians 4", subtitle="KJV", verses={{id=1,text="A verse."}}}
+for _, size in ipairs({{480,800},{800,480}}) do
+    ctx.screen.width, ctx.screen.height = size[1],size[2]
+    View.draw(ctx,g,classic)
+    assert(classic._layout.button == 0 and touch(classic,size[1]-20,20) == nil)
+    assert(key(classic,"back","up") == "menu")
+    local menu = {kind="menu",title="Settings",items={{label="Text size"}}}
+    View.draw(ctx,g,menu)
+    assert(menu._layout.button == 0 and not table.concat(g.texts," "):find("Back"))
+    assert(key(menu,"back","up") == "back")
+end
+ctx.input.pointer = true
 ctx.screen.width, ctx.screen.height = 800, 480
 local reader = {kind="reader", title="Johannes 3", verses={{id=16,text="Passage"}}}
 I.select(ctx, "afrikaans", "af")

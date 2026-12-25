@@ -96,6 +96,16 @@ download(ctx, nil, 3, fresh .. "RANGE ab ab")
 offline(ctx, 3)
 download(ctx, nil, 3, "")
 
+-- The user commonly opens a chapter before requesting the entire
+-- translation. That first cached chapter should not preclude the bulk URL.
+ctx = host()
+Bible.translations(ctx, false, function(rows) assert(rows) end)
+ctx:drain()
+Bible.verses(ctx,"ab","3",1,false,function(rows) assert(rows) end)
+ctx:drain()
+download(ctx, nil, 3, "ab/books RANGE ab ab")
+offline(ctx, 3)
+
 ctx = host()
 download(ctx, "3", 2, fresh .. "ab/3")
 offline(ctx, 2)

@@ -229,6 +229,7 @@ function M.parse(ctx, path, size, tr, book, chapter)
     local peek, object, array, value = M.reader(ctx, path, size)
     local items, seen = {}, {}
     local function add(item)
+        valid(not item.sha or (type(item.sha) == "string" and #item.sha == 40 and item.sha:match("^%x+$")))
         valid(not seen[item.id] and #items < MAX_ROWS)
         seen[item.id], items[#items + 1] = true, item
     end
@@ -245,14 +246,14 @@ function M.parse(ctx, path, size, tr, book, chapter)
                 valid(math.type(id) == "integer" and id > 0)
                 local fields = {}
                 object(function(name)
-                    if name == "chapter" or name == "abbreviation" or name == "book_nr" then
+                    if name == "chapter" or name == "abbreviation" or name == "book_nr" or name == "sha" then
                         fields[name] = value()
                     else
                         value(true)
                     end
                 end)
                 valid(fields.chapter == id and fields.abbreviation == tr and tostring(fields.book_nr) == book)
-                add({id = id})
+                add({id = id, sha = fields.sha})
             end)
         end
     else
@@ -260,7 +261,7 @@ function M.parse(ctx, path, size, tr, book, chapter)
             local record = value()
             valid(type(record) == "table" and record.abbreviation == tr and text(record.name))
             valid(key:match("^[1-9]%d*$") and tostring(record.nr) == key)
-            add({id = key, name = record.name})
+            add({id = key, name = record.name, sha = record.sha})
         end)
         valid(#items > 0)
     end

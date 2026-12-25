@@ -135,13 +135,22 @@ function J.download(ctx, tr, singleBook, done, progress)
         B.chapters(ctx,tr,currentBook.id,true,function(rows,err)
             if not rows and err ~= "Unavailable offline" then return fail(err) end
             if rows then
-                local missing = 0
+                -- Bulk downloads carry book hashes. Individually fetched
+                -- chapters have their own hashes in the chapter index.
+                if not B.cached(ctx,tr,currentBook.id,nil,true) then
+                    if rows[1] and rows[1].sha then return fallback() end
+                    return bundle(false)
+                end
+                local missing, revised = 0, false
                 for _, row in ipairs(rows) do
-                    if not B.cached(ctx,tr,currentBook.id,row.id,true) then missing = missing + 1 end
+                    if not B.cached(ctx,tr,currentBook.id,row.id,true) then
+                        missing = missing + 1
+                        if B.cached(ctx,tr,currentBook.id,row.id) then revised = true end
+                    end
                 end
                 -- Complete books are verified locally. For a nearly complete
                 -- book, retrieving one or two chapters is cheaper than a book.
-                if missing == 0 or (missing <= 2 and missing < #rows) then return fill(rows) end
+                if revised or missing == 0 or (missing <= 2 and missing < #rows) then return fill(rows) end
             end
             bundle(not singleBook and bi == 1)
         end)
