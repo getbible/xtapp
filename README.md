@@ -161,6 +161,12 @@ After editing, test and sync the same revision with `node scripts/studio.mjs x4_
 
 The Studio integration requires a signed-in author session. Use **Save** in Studio to persist the cloud project. Before submitting a store release, verify the listing and media, push to a physical device for self-testing, check sleep and wake with Wi-Fi disabled and enabled, and submit through Studio's review flow. CI stops at the source artifact.
 
+### Store artwork
+
+The [512 × 512 color icon](store/getbible-store-icon.png) and [1200 × 675 cover](store/getbible-store-cover.png) use the black and gold [GetBible book](https://getbible.net/images/getbible-220.png) and [ocean light background](https://getbible.net/images/ocean-light-hero.webp) from the documentation site as visual references. Both are original AI-assisted adaptations. The color images stay outside the app archive. The device and dashboard use the monochrome open Bible.
+
+With the linked preview running, use `node scripts/studio.mjs --store-media` to verify the project and replace the two images in the Studio listing draft. This explicit command leaves screenshots, listing text and device icons unchanged. Review the images in Studio and save the project. Store submission is a separate step.
+
 ## Sources and notices
 
 Copyright © 2026 [True Christian Church](https://truechristian.church/). The getBible XTApp source code is released under the [Apache License 2.0](LICENSE).
