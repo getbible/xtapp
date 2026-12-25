@@ -1,5 +1,6 @@
 -- The feed identifies a passage in English. Resolve the canonical book
 -- number via KJV, then read both name and text from the chosen translation.
+local Edition = require("domain.edition")
 local D = {}
 local FEED = "https://raw.githubusercontent.com/trueChristian/daily-scripture/refs/heads/master/README.json"
 local INVALID = "Invalid daily Scripture reference."
@@ -11,7 +12,7 @@ local active
 
 local function cacheName(ctx, tr)
     if tr == "kjv" then return "daily-v1.json" end
-    if type(tr) ~= "string" or #tr > 64 or not tr:match("^[a-z0-9_%-]+$") then return nil end
+    if not Edition.supported(tr) then return nil end
     -- Private filenames are limited to 64 bytes. Keep long IDs in a
     -- distinct namespace and always check the stored translation on read.
     if #tr > 50 then return "daily-v1." .. ctx.hash:crc32(tr) .. ".json" end

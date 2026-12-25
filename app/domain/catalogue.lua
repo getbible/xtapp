@@ -1,18 +1,15 @@
 -- The v2 tab-separated index is small and contains no license notices.
 -- Read a module's distribution fields only when a reader asks for them.
 local json = require("domain.bible_json")
+local Edition = require("domain.edition")
 local C = {}
 local INVALID = "Invalid Bible response"
 local TAIL = 16384
 C.range = "bytes=-" .. TAIL
 
-function C.valid(id)
-    return type(id) == "string" and #id <= 64 and id:match("^[a-z0-9_%-]+$")
-end
-
 function C.parse(body)
     if not body or not utf8.len(body) then error(INVALID, 0) end
-    local columns, rows, seen = {}, {}, {}
+    local columns, rows, seen, count = {}, {}, {}, 0
     for line in body:gmatch("[^\r\n]+") do
         local fields = {}
         for field in (line .. "\t"):gmatch("([^\t]*)\t") do fields[#fields + 1] = field end
@@ -24,10 +21,13 @@ function C.parse(body)
         else
             local id, name = fields[columns.abbreviation], fields[columns.translation]
             local language, sha = fields[columns.language], fields[columns.sha]
-            if not C.valid(id) or seen[id] or #rows >= 2048 or not name or not name:find("%S")
+            count = count + 1
+            if not Edition.valid(id) or seen[id] or count > 2048 or not name or not name:find("%S")
                 or not language or not sha or not sha:match("^%x+$") then error(INVALID, 0) end
-            rows[#rows + 1] = {id=id, name=name, language=language, sha=sha}
             seen[id] = true
+            if Edition.supported(id, fields[columns.direction]) then
+                rows[#rows + 1] = {id=id, name=name, language=language, sha=sha}
+            end
         end
     end
     if not rows[1] then error(INVALID, 0) end

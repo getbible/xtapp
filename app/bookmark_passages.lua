@@ -1,7 +1,7 @@
 -- A list owns one short-lived page of verse text. The topic itself contains
 -- only coordinates. Reopening it in a different Bible cannot reuse old text.
 local Bible = require("domain.bible")
-local Catalogue = require("domain.catalogue")
+local Edition = require("domain.edition")
 local N = require("navigation")
 local T = require("domain.i18n").t
 local Passages = {}
@@ -81,7 +81,7 @@ end
 function Passages:query(items, retries)
     local ctx,tr,token = self.ctx,self.reader.tr,self.stop
     if #items == 0 then return self:finish() end
-    if ctx.state.offline or not ctx.net or not Catalogue.valid(tr) then
+    if ctx.state.offline or not ctx.net or not Edition.supported(tr) then
         return self:finish(T("Unavailable offline"))
     end
     local refs = {}

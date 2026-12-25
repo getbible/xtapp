@@ -1,5 +1,6 @@
 -- Search v2 ranks individual verses in matches, independently of the
 -- chapter order in results. Pages are transient and never stored on card.
+local Edition = require("domain.edition")
 local Search = {}
 local ROOT = "https://search.getbible.net/v2/"
 local filters = {
@@ -22,7 +23,7 @@ end
 
 -- Reuse the wire contract when restoring the last query from private storage.
 local function parameters(tr, query, offset, options)
-    if type(tr) ~= "string" or #tr > 64 or not tr:match("^[%w_%-]+$")
+    if type(tr) ~= "string" or #tr > 64 or not Edition.supported(tr:lower())
         or not text(query, 500) or not integer(offset, 0, 10000) then return end
     local p = {q=query, limit=options.limit or 10, offset=offset}
     if not integer(p.limit, 1, 100) then return end

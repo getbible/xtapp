@@ -1,4 +1,5 @@
 local Bible = require("domain.bible")
+local Edition = require("domain.edition")
 local connected = require("domain.connection")
 local Jobs = require("domain.jobs")
 local Personal = require("domain.personal")
@@ -91,7 +92,7 @@ end
 -- Commentary links can describe a range. Keep their preview and return
 -- path to the commentary until the reader explicitly chooses to jump.
 local function previewReference(link)
-    local tr = link.tr or reader.tr
+    local tr = Edition.supported(link.tr) and link.tr or reader.tr
     local ids = link.verses or {link.v}
     local function preview(verses, _, reason)
         local name = (verses[1] and verses[1].bookName) or link.name or link.label:match("^(.-) %d+:") or "#" .. link.book
@@ -372,11 +373,11 @@ end
 
 -- Reuse the same editor from the verse and the Notes list. Read the latest
 -- record so editing text cannot bring back a star removed in a submenu.
-local function editNote(p)
+local function editNote(p, title)
     local record = Personal.find(p) or {}
     local function save(value) return update(p,record.marked,value) end
     if record.note then
-        return require("note_editor").open(ctx,label(p),record.note,save)
+        return require("note_editor").open(ctx,title or label(p),record.note,save)
     end
     N.ask(T("Note"),"",256,save)
 end
@@ -409,14 +410,22 @@ end
 local function notes()
     local rows, err = Personal.list()
     if err then return N.error(err) end
-    local items = {}
+    local items, names = {}
     for _, p in ipairs(rows) do
         if p.note then
-            items[#items+1] = {label=label(p) .. "  •  " .. p.tr:upper(),detail=p.note,run=function()
-                local function jump() open(p.tr,p.book,p.name,p.ch,p.v) end
-                N.menu(label(p),p.tr:upper(),{
-                    {label=T("Edit note"),run=function() editNote(p) end},
-                    {label=T("Go to verse"),run=jump}
+            -- Keep edits attached to the original note. If its Bible is
+            -- hidden, only the jump uses the reader's current edition.
+            local tr, name = p.tr, p.name
+            if not Edition.supported(tr) then
+                names = names or ctx.json:decode(ctx.package:read("book-names.json"))
+                tr, name = reader.tr, names[tonumber(p.book)] or "#" .. p.book
+            end
+            local title = name .. " " .. p.ch .. ":" .. p.v
+            items[#items+1] = {label=title .. "  •  " .. p.tr:upper(),detail=p.note,run=function()
+                local function jump() open(tr,p.book,name,p.ch,p.v) end
+                N.menu(title,p.tr:upper(),{
+                    {label=T("Edit note"),run=function() editNote(p,title) end},
+                    {label=T("Go to verse"),detail=tr ~= p.tr and tr:upper() or nil,run=jump}
                 })
             end}
         end
@@ -533,7 +542,7 @@ local function dailyReading(initial)
 end
 
 local function useFavorite()
-    return state.sleepMode == "favorite" and state.favorite ~= nil
+    return state.sleepMode == "favorite" and Edition.favorite(state) ~= nil
 end
 
 refreshSleepScreen = function()
@@ -582,7 +591,7 @@ sleepMenu = function()
         refreshSleepScreen()
     end
     local function chooseSource()
-        local favorite = state.favorite
+        local favorite = Edition.favorite(state)
         N.menu(T("Show on sleep screen"),T("Sleep screen"),{
             {label=T("Daily verse"),detail=reader.tr:upper(),run=function() change("daily") end},
             {label=T("Favorite verse"),detail=favorite and (favorite.reference .. "  •  " .. favorite.tr:upper())
@@ -672,7 +681,7 @@ function on_load(context)
     View.prepare(ctx,state.size)
     local last, selected = state.last, state.translation
     display("kjv","43","John",3,starter())
-    if last and selected == last.tr then
+    if last and selected == last.tr and Edition.supported(selected) then
         -- Preserve the original position if a missing card interrupts restore.
         reader.fallback = last
         if last.lang then I.register(ctx, {{id=last.tr, lang=last.lang}}) end

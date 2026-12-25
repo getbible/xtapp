@@ -4,7 +4,7 @@
 local decode = require("domain.bible_json")
 local connected = require("domain.connection")
 local catalogue = require("domain.catalogue")
-local valid = catalogue.valid
+local Edition = require("domain.edition")
 local B = {}
 local ROOT = "https://api.getbible.net/v2/"
 local TEMP = "gb-v2-download.tmp"
@@ -93,14 +93,24 @@ local function load(ctx, store, key, legacy)
         checked, items = items.checked, items.rows
     end
     if type(items) ~= "table" or (#items == 0 and key:sub(1, 1) ~= "c") then return nil end
+    local kept = 0
     for _, item in ipairs(items) do
         if type(item) ~= "table" or not item.id then return nil end
         if not store then
-            if not valid(item.id) or type(item.language) ~= "string"
+            if not Edition.valid(item.id) or type(item.language) ~= "string"
                 or type(item.name) ~= "string" or (item.sha and
                 (type(item.sha) ~= "string" or not item.sha:match("^%x+$"))) then return nil end
-            item.license = nil
+            -- Compact legacy catalogues in memory without rewriting the card.
+            if Edition.supported(item.id, item.direction) then
+                item.license = nil
+                kept = kept + 1
+                items[kept] = item
+            end
         end
+    end
+    if not store then
+        if kept == 0 then return nil end
+        for i = #items, kept + 1, -1 do items[i] = nil end
     end
     return items, checked
 end
@@ -297,7 +307,7 @@ end
 
 function B.bulk(ctx, tr, books, whole, callback, progress, revalidate)
     B.cancel()
-    if not valid(tr) or not books[1] or not books[1].id:match("^[1-9]%d*$") then
+    if not Edition.supported(tr) or not books[1] or not books[1].id:match("^[1-9]%d*$") then
         return callback(nil, "Invalid Bible reference")
     end
     local store, issue = index(ctx, tr)
@@ -311,7 +321,7 @@ end
 
 local function fetch(ctx, tr, book, chapter, offline, callback, refresh)
     B.cancel()
-    if tr and not valid(tr) or book and not tostring(book):match("^[1-9]%d*$")
+    if tr and not Edition.supported(tr) or book and not tostring(book):match("^[1-9]%d*$")
         or chapter and not tostring(chapter):match("^[1-9]%d*$") then
         return callback(nil, "Invalid Bible reference", false)
     end
@@ -418,7 +428,7 @@ end
 
 function B.notice(ctx, t, offline, callback)
     B.cancel()
-    if type(t) ~= "table" or not valid(t.id) or (t.sha and type(t.sha) ~= "string") then
+    if type(t) ~= "table" or not Edition.supported(t.id) or (t.sha and type(t.sha) ~= "string") then
         return callback(nil, "Invalid translation", false)
     end
     local file = noticeFile(t.id)
@@ -468,20 +478,20 @@ function B.verses(ctx, tr, book, chapter, offline, callback)
 end
 
 function B.cached(ctx, tr, book, chapter, requireCurrent)
-    local store = valid(tr) and index(ctx, tr)
+    local store = Edition.supported(tr) and index(ctx, tr)
     local key = recordKey(book, chapter)
     return not not (store and store.entries[key] and (not requireCurrent or not stale(ctx, store, key)))
 end
 
 function B.downloaded(ctx, tr)
-    local store = valid(tr) and index(ctx, tr)
+    local store = Edition.supported(tr) and index(ctx, tr)
     return store and store.count or 0
 end
 
 -- Enumerate the card itself, even if an online search opened a chapter
 -- directly, bypassing the book and chapter catalogues.
 function B.saved(ctx, tr)
-    local store = valid(tr) and index(ctx, tr)
+    local store = Edition.supported(tr) and index(ctx, tr)
     local rows, names = {}, {}
     if not store or store.count == 0 then return rows end
     for _, book in ipairs(load(ctx, store, "b") or {}) do names[book.id] = book.name end
@@ -503,7 +513,7 @@ function B.saved(ctx, tr)
 end
 
 function B.remove(ctx, tr)
-    if not valid(tr) then return nil, "Invalid translation" end
+    if not Edition.valid(tr) then return nil, "Invalid translation" end
     B.cancel()
     current = nil
     local file = noticeFile(tr)
