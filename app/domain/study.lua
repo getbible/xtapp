@@ -2,6 +2,7 @@
 -- active at a time. Public indexes live on the card, recent answers in private
 -- storage. No passage, query or annotation is sent when offline is selected.
 local json = require("domain.bible_json")
+local connected = require("domain.connection")
 local Study = {}
 local DICTIONARIES = "https://dictionaries.getbible.net/v1/"
 local COMMENTARIES = "https://commentaries.getbible.net/v1/"
@@ -29,6 +30,9 @@ local function finish(op, result, err, cached, refs)
     if op ~= active then return end
     active = nil
     if op.temporary then op.ctx.files:remove(TEMP) end
+    if not result and op.legacy then
+        return op.cb(op.legacy.text, nil, true, op.legacy.refs)
+    end
     op.cb(result, err, cached or false, refs)
 end
 
@@ -131,17 +135,28 @@ local function lookupCache(op, key, commentary)
             local slot = storage:read(CACHE .. i)
             if slot and slot:sub(1, #key) == key and #slot > #key + 1 then
                 -- Only commentaries have a JSON reference list after the key.
-                -- Old text-only slots remain readable offline and refresh in place.
+                -- Older entries lack inline positions, or even the reference
+                -- list. Keep them available until a refresh succeeds.
                 local marker = slot:sub(#key + 1, #key + 1)
                 if commentary and marker == "\t" then
                     local stop = slot:find("\n", #key + 2, true)
                     local refs = stop and decode(op.ctx, slot:sub(#key + 2, stop - 1))
                     if refs and stop < #slot then
-                        finish(op, slot:sub(stop + 1), nil, true, refs)
+                        if #refs == 0 or refs[1].spans then
+                            finish(op, slot:sub(stop + 1), nil, true, refs)
+                            return true
+                        end
+                        op.legacy = {text=slot:sub(stop + 1), refs=refs}
+                    end
+                elseif marker == "\n" then
+                    if not commentary then
+                        finish(op, slot:sub(#key + 2), nil, true)
                         return true
                     end
-                elseif marker == "\n" and (not commentary or op.offline or not op.ctx.net) then
-                    finish(op, slot:sub(#key + 2), nil, true, commentary and {} or nil)
+                    op.legacy = {text=slot:sub(#key + 2), refs={}}
+                end
+                if op.legacy and (op.offline or not connected(op.ctx)) then
+                    finish(op, nil)
                     return true
                 end
             end
@@ -303,7 +318,7 @@ local function target(row)
     if type(label) ~= "string" or not label:find("%S") or #label > 256 or label:find("%c") then
         label = "#" .. book .. " " .. ch .. ":" .. v
     end
-    local ref = {book=book, ch=ch, v=v, label=label}
+    local ref = {book=book, ch=ch, v=v, label=label, spans={}}
     if type(row.verses) == "table" then
         -- A citation may skip verses. Preserve its explicit set, never
         -- expanding an apparent range from its first and last numbers.
@@ -319,6 +334,58 @@ local function target(row)
         end
     end
     return ref
+end
+
+-- The API repeats the same printed phrase for each target in a group.
+-- TSK separates citations with semicolons and Barnes uses ", ". Some
+-- printed tokens have no target at all, so match chapter and verse where
+-- present. Never infer a destination by parsing the prose alone.
+local function positions(text, offset, phrase, group)
+    local sep = phrase:find(";", 1, true) and ";%s*" or phrase:find(",%s+[^,]*%d+:%d+") and ",%s+"
+    local parts, at = {}, 1
+    repeat
+        local a, b
+        if sep then a, b = phrase:find(sep, at) end
+        local last = a and a-1 or #phrase
+        local ch, v = phrase:sub(at, last):match("(%d+):(%d+)")
+        parts[#parts+1] = {first=at, last=last, ch=tonumber(ch), v=tonumber(v)}
+        at = b and b+1
+    until not at
+    local i = 1
+    for _, part in ipairs(parts) do
+        local ref = group[i]
+        if not ref then break end
+        local same = part.v == ref.v
+        for _, v in ipairs(ref.verses or {}) do
+            if v == part.v then same = true; break end
+        end
+        if (part.ch == ref.ch and same) or (not part.ch and #parts == #group) then
+            part.spans, i = ref.spans, i + 1
+        end
+    end
+    -- An ambiguous phrase (e.g. "v. 26" with two possible books) opens
+    -- a short choice of its own targets rather than guessing a book.
+    if i <= #group and #group > 1 then
+        parts = {}
+        for j, ref in ipairs(group) do parts[j] = {first=1, last=#phrase, spans=ref.spans} end
+    end
+    at = 1
+    while true do
+        local first, last = text:find(phrase, at, true)
+        if not first then break end
+        -- Do not turn "v. 2" into a link inside "v. 22" or "v. 2-4".
+        if not text:sub(first-1, first-1):match("%w")
+            and not text:sub(last+1, last+2):match("^[-,]?%d") then
+            local base = offset + first - 1
+            for _, part in ipairs(parts) do
+                local spans = part.spans
+                if spans then
+                    spans[#spans+1], spans[#spans+2] = base + part.first, base + part.last
+                end
+            end
+        end
+        at = last + 1
+    end
 end
 
 function Study.comment(ctx, module, book, chapter, verse, offline, cb)
@@ -363,15 +430,28 @@ function Study.comment(ctx, module, book, chapter, verse, offline, cb)
                     size = size + #entry.text
                     if size <= MAX_TEXT then answers[#answers + 1] = entry.text end
                 end
+                if size > MAX_TEXT then return end
+                local groups = {}
                 for _, raw in ipairs(links) do
-                    local ref = target(decode(ctx, raw))
+                    local row = decode(ctx, raw)
+                    local ref = target(row)
                     if ref then
                         local verses = ref.verses and table.concat(ref.verses, ",") or ref.v
                         local id = ref.book .. "/" .. ref.ch .. "/" .. verses
                         if not seen[id] then
-                            seen[id], refs[#refs + 1] = true, ref
+                            seen[id], refs[#refs + 1] = ref, ref
+                        end
+                        local phrase = type(row.text) == "string" and row.text:find("%S") and row.text or ref.label
+                        local group = groups[phrase] or {}
+                        groups[phrase] = group
+                        if not group[id] then
+                            group[id], group[#group+1] = true, seen[id]
                         end
                     end
+                end
+                local offset = size - #entry.text + 2*(#answers-1)
+                for phrase, group in pairs(groups) do
+                    positions(entry.text, offset, phrase, group)
                 end
             end
         end, "manual")

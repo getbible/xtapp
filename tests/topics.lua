@@ -116,4 +116,4 @@ assert(get("af",true)[1].name == "Doop" and get("zh-Hant",true)[2].name == "æ´—ç
 assert(Topics.remove(ctx) and not Topics.cached(ctx))
 assert(not get("af", true) and ctx.storage:read("personal-v1.json") == "private")
 assert(get("fr")[1].name == "Adultery" and Topics.cached(ctx))
-print("Global bookmarks, locale fallback, offline storage, safe refresh and cancellation passed")
+print("Bookmark catalogue, locale fallback, offline storage, safe refresh and cancellation passed")

@@ -28,15 +28,34 @@ The header follows the device’s touch capability. On X4 Classic the reference 
 
 **Books and chapters** offers the current book, testament groups, other books when present, and a name search. The grids follow each edition’s published books and chapters. Underlined chapters are saved locally. **Go to verse** uses the actual verse numbers. **Translations → Open** keeps the same reference where available. **Settings** offers four text sizes and separate verse lines or continuous text with selectable inline numbers. Bible v2 supplies plain verse text. The continuous layout follows the screen width.
 
-Open a verse to add a bookmark, write a note, choose a favorite or consult dictionaries and commentary. In **Dictionary**, choose a word from the verse or enter a word or Strong’s number. New v2 chapters have no token-level links. Personal entries are local to a translation and verse. The reader retains up to 300 annotated references, with notes up to the system keyboard limit of 256 UTF-8 bytes each.
+Select a verse to bookmark it, write a note, share it, choose a favorite or study it. In **Dictionary**, choose a word or enter a word or Strong’s number. Bible v2 chapters have no token-level links. Notes stay with the original translation and verse. Private storage holds up to 300 annotated references, including earlier single-star bookmarks. Each note can use up to 256 UTF-8 bytes.
 
-## Bookmarks and commentary
+## Bookmarks
 
-- **Bookmarks → My bookmarks** keeps personal verses and annotations on this device.
-- **Bookmarks → Global bookmarks** downloads the [public topic catalogue](https://getbible.net/api/bookmarks/) and available names for your language on first use. You can also open it from **Downloads**. Search by translated or English topic name. Open a topic to browse references, or select **Global bookmarks** on a verse to see related topics. Refresh or remove the shared download from **Bookmarks** without affecting your own entries.
-- The catalogue contains coordinates. Save the corresponding chapters or translation for offline reading. If the selected edition omits a verse, the reader reports that it is unavailable. English labels are the fallback for missing translations.
-- Open a verse and choose **Commentary → Favorites** to pin or unpin modules. Favorites appear first in the list and as shortcuts on the verse menu. Recent answers and their structured references are saved together.
-- In a commentary, select **References** or press OK to explore its citations. Both bookmarks and commentary references preview Scripture in your current translation. Back returns to the same list and reading position. **Go to verse** moves the reader to that chapter.
+- **Menu → Bookmarks** lists your own topics together with the [getBible topics](https://getbible.net/api/bookmarks/). Search by local or English name. Open a topic and select a reference to preview it. **Go to verse** opens the chapter. **Remove bookmark** asks for confirmation and works even if the chapter is unavailable.
+- **Verse → Bookmark verse** shows every topic. A star means the verse is already included. Select a plus to add it, or a starred row to remove it from just that topic. Each change saves immediately. Pick as many topics as you like, then press Back. **New topic** creates a personal topic and adds the verse in one step.
+- Open a personal topic under **Bookmarks** to rename or delete it. Deleting a topic preserves other topics and notes. Earlier stars remain under **My bookmarks** in their original editions. Removing a star leaves the note intact.
+- The first connected visit downloads the catalogue and available translated names. Personal topics also work on a first launch offline. **Downloads → Bookmark topics** lets you refresh or remove the download. The reader stores your additions and removals privately, so refreshing the catalogue preserves them. Removing a shared reference hides it on this reader only.
+- Topics store book, chapter and verse numbers. They follow the selected translation. Save the relevant chapters or the entire translation for offline previews.
+
+## Commentary
+
+Choose **Commentary → Favorites** to pin or unpin modules. Favorites appear first in the list and as shortcuts on the verse menu. The reader caches recent answers and their references together.
+
+Tap an underlined citation in a commentary to preview the corresponding passage. On Classic, use Up and Down to select a citation, OK to open it and Left and Right to turn pages. **References** lists every structured target even when the printed text cannot be matched. A citation with several possible destinations opens a short list. Earlier cached answers keep working offline and gain inline links when refreshed online.
+
+Back restores the commentary page and selected citation. **Go to verse** moves to the referenced chapter. **Bookmark verse** saves a referenced verse to a topic without leaving your place. For a passage, select the verse to save.
+
+## Search and sharing
+
+Tap the magnifying glass or choose **Menu → Search**. Touch devices show common choices directly. Classic uses a list and the same filters. Choose the scope before entering a query.
+
+- Select the whole Bible, a testament, the Deuterocanon, the current book or several books. Use **Apply** to confirm the book grid.
+- Choose all words, any word or an exact phrase, then choose exact or partial words.
+- **More filters** controls letter case, accents, up to 32 excluded words separated by spaces or commas, result order and page size (1–100). With **All words**, set the distance from 0 to 100 words or clear it for any distance.
+- **Search saved chapters** uses the selected Bible on the card. **Online search** sends the query and filters to [getBible Search v2](https://getbible.net/api/search/v2/). Each keyboard field accepts at most 256 UTF-8 bytes. Use **Load more results** to continue. Local character folding and ranking can differ from the service. Offline **Best match** rescans the selected chapters for each page to keep memory use low.
+
+Choose **Share** on a verse, then the verse itself, a range endpoint or individual verses in that chapter. The reader makes a QR code offline. Scanning it opens the passage on a phone, for example [Hebrews 7:4–5](https://getbible.life/kjv/Hebrews/7/4-5). Only the public reference and translation appear in the link.
 
 ## Daily Scripture and the sleep screen
 
@@ -61,7 +80,6 @@ With a valid clock, the first connected foreground Bible request after seven day
 
 The published hashes identify revisions. A local CRC checks each stored record when read. A failed check leaves the saved text available. Disconnected readers skip revision checks, and saved text has no expiry date.
 
-- **Search saved chapters** checks the selected Bible on the device and returns up to 100 matches. Lua's built-in case folding covers ASCII. **Online search** sends the query to [getBible Search v2](https://getbible.net/api/search/v2/) and pages through the results.
 - Public chapter, catalogue and dictionary index files live in the app’s card directory. The app uses private storage for notes, bookmarks, daily readings and the most recent 96 study answers. Read a study entry online first to make it available offline.
 - Scripture requests identify the requested edition and reference. Study requests go to the [dictionaries](https://dictionaries.getbible.net) and [commentaries](https://commentaries.getbible.net) services. The [Bookmarks API](https://bookmarks.getbible.net/v1/) supplies public topics and translated names. Topic searches, personal bookmarks and notes stay on the reader. Private app storage is not an encrypted backup.
 
@@ -69,7 +87,7 @@ The published hashes identify revisions. A local CRC checks each stored record w
 
 The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup. Scripture, source names, license text and personal content keep their original wording.
 
-The 52 translated packs contain 106 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
+The 52 translated packs contain 144 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
 
 To verify regenerated packs, supply the matching Flutter source checkout. Omit the final flag to regenerate them.
 

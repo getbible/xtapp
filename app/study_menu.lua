@@ -54,22 +54,62 @@ local function subject(ref)
     return ref.name .. " " .. ref.ch .. ":" .. ref.v
 end
 
+-- Keep the complete, deduplicated reference list available even when the
+-- source has no verbatim match. For overlaps prefer the longer citation.
+local function inline(text, refs)
+    local spans = {}
+    for _, ref in ipairs(refs) do
+        local positions = ref.spans or {}
+        for i=1,#positions-1,2 do
+            local first, last = positions[i], positions[i+1]
+            if math.type(first) == "integer" and math.type(last) == "integer"
+                and first > 0 and last >= first and last <= #text then
+                spans[#spans+1] = {first=first, last=last, ref=ref, order=#spans+1}
+            end
+        end
+    end
+    if #spans == 0 then return end
+    table.sort(spans, function(a,b)
+        if a.first == b.first and a.last == b.last then return a.order < b.order end
+        if a.first == b.first then return a.last > b.last end
+        return a.first < b.first
+    end)
+    local links = {}
+    for _, span in ipairs(spans) do
+        local prior = links[#links]
+        if not prior or span.first > prior.last then
+            links[#links+1] = span
+        elseif span.first == prior.first and span.last == prior.last and span.ref ~= prior.ref then
+            if not prior.ref.choices then prior.ref = {label=T("References"), choices={prior.ref}} end
+            local items = prior.ref.choices
+            if items[#items] ~= span.ref then items[#items+1] = span.ref end
+        end
+    end
+    return links
+end
+
 local function comment(ctx, ref, module, preview)
     N.wait(module.name, function(cb)
         S.comment(ctx, module.id, ref.book, ref.ch, ref.v, ctx.state.offline, cb)
     end, function(text, cached, links)
         ctx.state.commentary = module.id
-        local action
+        local action, open
         if preview and links and #links > 0 then
-            action = {label=T("References") .. "  •  " .. #links, run=function()
+            local function list(refs)
                 local items = {}
-                for i, link in ipairs(links) do
+                for i, link in ipairs(refs) do
                     items[i] = {label=link.label, run=function() preview(link) end}
                 end
                 N.menu(T("References"), subject(ref) .. "  •  " .. ref.tr:upper(), items)
-            end}
+            end
+            action = {label=T("References") .. "  •  " .. #links, run=function() list(links) end}
+            open = function(link)
+                if link.choices then return list(link.choices) end
+                preview(link)
+            end
         end
-        N.text(subject(ref), subtitle(module, cached), text, action)
+        local screen = N.text(subject(ref), subtitle(module, cached), text, action)
+        if action then screen.links, screen.preview = inline(text, links), open end
     end, S.cancel)
 end
 

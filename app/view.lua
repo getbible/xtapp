@@ -257,9 +257,33 @@ local function passage(m, s, flow, start)
     return rows, i <= #s.verses and {i, at} or nil
 end
 
+-- The native word wrapper reports byte counts. Ask for one line at a time
+-- so links can straddle line and page breaks without changing the source.
+local function commentary(m, s, at)
+    local rows, y, h = {}, m.top, m.body.line_height
+    while at <= #s.text and y+h <= m.bottom do
+        local chunk = slice(s.text, at, 1024):match("^[^\n]*")
+        local used = 0
+        if #chunk > 0 then
+            local _, _, bytes = m.body:layout(chunk, m.w, h, m.opts)
+            used = bytes
+            if not used or used == 0 then return end
+        end
+        rows[#rows+1] = {i=1, x=m.x, y=y, h=h, text=chunk:sub(1,used), at=at, inset=0, width=m.w}
+        at = at + used
+        if s.text:byte(at) == 10 then at = at + 1 end
+        y = y + h + m.lineGap
+    end
+    if #rows > 0 then return rows, at <= #s.text and {1, at} or nil end
+end
+
 local function page(m, s, flow, start)
     if s.kind == "reader" then return passage(m, s, flow, start) end
     local at = start[2]
+    if s.links and not flow.safe[1] then
+        local rows, following = commentary(m, s, at)
+        if rows then return rows, following end
+    end
     local source = flow.safe[1] or s.text or ""
     local chunk = slice(source, at, 8192)
     local _, h, used = m.body:layout(chunk, m.w, m.bottom - m.top, m.opts)
@@ -287,6 +311,7 @@ local function paginate(m, s)
         if flow and flow.source == source then
             local previous = flow.starts[flow.number]
             if s.kind == "text" or previous[1] == s.index then anchor = previous[2] end
+            if s.focus then anchor = s.links[s.focus].first end
         end
         flow = {width = m.w, bottom = m.bottom, size = s.size, source = source, paragraphs = s.paragraphs,
             safe = {}, starts = {{1, 1}}, number = 1}
@@ -323,6 +348,48 @@ local function verseNumber(g, m, r, verse, active, daily)
     if verse.note then g:rect(x + w - 3, y + h - 3, 5, 5, fill) end
 end
 
+-- Calculate each touch box from the same glyph advances as the printed line.
+local function citations(g, m, s)
+    local hits, i = {}, 1
+    local visible
+    for _, row in ipairs(m.rows) do
+        local stop = row.at + #row.text - 1
+        while s.links[i] and s.links[i].last < row.at do i = i+1 end
+        local j = i
+        while s.links[j] and s.links[j].first <= stop do
+            local span = s.links[j]
+            local left = max(0, span.first-row.at)
+            local right = min(#row.text, span.last-row.at+1)
+            local x = m.body:measure(row.text:sub(1,left)) or 0
+            local w = min(m.w, m.body:measure(row.text:sub(1,right)) or 0) - x
+            if w > 0 then
+                local selected = j == s.focus
+                if selected then visible = true end
+                local thickness = selected and 4 or 1
+                g:rect(m.x+x, row.y+row.h-thickness, w, thickness, fill)
+                hits[#hits+1] = {x=m.x+x, y=row.y, w=w, h=row.h+m.lineGap, index=j}
+            end
+            j = j+1
+        end
+    end
+    if not visible then s.focus = nil end
+    if #hits > 0 then m.hits = hits end
+end
+
+local function actions(g, m, s)
+    local y = m.footer - m.footHeight - 8
+    local other = s.action.alternate
+    local w = other and (m.w - 8) // 2 or m.w
+    local function button(x, name, selected)
+        local active = other and selected or false
+        g:rect(x, y, w, m.footHeight, {radius=5, fill=active})
+        label(g, m.small, x + 6, y + 7, w - 12, name, true, "center", active)
+    end
+    local prefix = (other or s.focus) and "" or "OK   "
+    button(m.x, prefix .. s.action.label, not s.alt)
+    if other then button(m.x + m.w - w, other.label, s.alt) end
+end
+
 local function document(g, m, s)
     local reading = s.kind == "reader"
     if reading and #s.verses == 0 then
@@ -350,11 +417,11 @@ local function document(g, m, s)
     else
         local total = #(s._flow.safe[1] or s.text or "")
         local done = m.following and m.following[2] - 1 or total
-        if s.action then
-            local y = m.footer - m.footHeight - 8
-            g:rect(m.x, y, m.w, m.footHeight, {radius=5})
-            label(g, m.small, m.x + 6, y + 7, m.w - 12, "OK   " .. s.action.label, true, "center")
+        if s.links then
+            if m.rows[1].at then citations(g, m, s) else s.focus = nil end
+            if s.focus then pageLabel = "OK   " .. s.links[s.focus].ref.label end
         end
+        if s.action then actions(g, m, s) end
         footer(g, m, pageLabel, done, total, s._flow.number > 1, m.following ~= nil)
     end
 end
@@ -362,11 +429,15 @@ end
 local function link(ctx, g, m, s)
     local side = s.code.width
     local opts = {font=m.small, align="center", wrap="word", line_gap=3}
-    local _, linesHeight = m.small:layout(s.url, m.w, m.bottom - m.top, opts)
-    local top = m.top + (m.footer + m.footHeight - m.top - side - linesHeight - m.pad) // 2
+    -- The code always contains the complete link. Limit only its caption
+    -- when a long list of individual verses wraps in landscape.
+    local room = m.footer + m.footHeight - m.top - side - m.pad
+    local _, linesHeight, bytes = m.small:layout(s.url, m.w, room, opts)
+    local top = m.top + (room - linesHeight) // 2
     g:image(s.code, m.x + (m.w - side) // 2, top,
         {w=side, h=side, invert=ctx.device:display().dark})
-    g:text_box(m.x, top + side + m.pad, m.w, linesHeight, s.url, opts)
+    local caption = bytes < #s.url and s.url:sub(1,bytes-3) .. "..." or s.url
+    g:text_box(m.x, top + side + m.pad, m.w, linesHeight, caption, opts)
 end
 
 function View.draw(ctx, g, s)
@@ -377,20 +448,39 @@ function View.draw(ctx, g, s)
     s._layout = m
     g:clear(0)
     header(ctx, g, m, s)
-    if s.kind == "menu" then menu(g, m, s)
+    if s.groups then require("search_view").draw(g, m, s, label)
+    elseif s.kind == "menu" then menu(g, m, s)
     elseif s.kind == "grid" then Grid.draw(g, m, s, label, footer)
     elseif s.kind == "link" then link(ctx, g, m, s)
     else document(g, m, s) end
 end
 
 local function turn(s, m, delta, byRow)
-    if s.kind == "menu" then
+    if m.targets then
+        s.keyFocus = true
+        s.index = clamp(s.index + delta, #s.items)
+    elseif s.kind == "menu" then
         if not byRow and ((delta > 0 and m.last == #s.items) or (delta < 0 and m.first == 1)) then
             return
         end
         s.index = clamp(s.index + (byRow and 1 or m.per) * delta, #s.items)
     elseif m.rows then
-        if byRow and s.kind == "reader" and s.index + delta >= m.first and s.index + delta <= m.last then
+        if byRow and s.action and s.action.alternate then
+            s.alt = not s.alt
+        elseif byRow and m.hits then
+            -- One stop per reference even if it wraps. The extra stop
+            -- before the first/after the last is the full References list.
+            local nextFocus
+            for _, hit in ipairs(m.hits) do
+                if delta > 0 and (not s.focus or hit.index > s.focus) then
+                    nextFocus = hit.index
+                    break
+                elseif delta < 0 and (not s.focus or hit.index < s.focus) then
+                    nextFocus = hit.index
+                end
+            end
+            s.focus = nextFocus
+        elseif byRow and s.kind == "reader" and s.index + delta >= m.first and s.index + delta <= m.last then
             s.index = s.index + delta
         else
             local flow = s._flow
@@ -398,6 +488,7 @@ local function turn(s, m, delta, byRow)
             if not flow.starts[number] then
                 if s.kind == "reader" then return delta < 0 and "prev" or "next" end
             else
+                s.focus = nil
                 flow.number = number
                 flow.focusLast = byRow and delta < 0
                 s.index = flow.starts[number][1]
@@ -417,10 +508,29 @@ local function tap(s, m, x, y)
             return "books"
         end
         if x >= m.x + m.w - m.button - 8 then return "back" end
+    elseif m.targets then
+        for i,box in ipairs(m.targets) do
+            if x >= box.x and y >= box.y and x < box.x+box.w and y < box.y+box.h then
+                s.index,s.keyFocus = i,nil
+                return "select"
+            end
+        end
     elseif y >= m.footer then
         if x < m.x + m.w // 3 then return turn(s, m, -1) end
         if x >= m.x + m.w * 2 // 3 then return turn(s, m, 1) end
-    elseif s.action and y >= m.bottom then return "action"
+    elseif s.action and y >= m.bottom then
+        if s.action.alternate then
+            s.alt = x >= m.x + m.w // 2
+            if s.alt then return "alternate" end
+        end
+        return "action"
+    elseif m.hits then
+        for _, box in ipairs(m.hits) do
+            if x >= box.x and x < box.x+box.w and y >= box.y and y < box.y+box.h then
+                s.focus = box.index
+                return "reference"
+            end
+        end
     elseif s.kind == "menu" then
         local i = m.first + (y - m.top) // m.row
         if i <= m.last then s.index = i; return "select" end
@@ -453,6 +563,8 @@ function View.input(ctx, ev, s)
         local key = ev.key
         if key == "ok" then
             if s.kind == "link" then return "back" end
+            if s.focus then return "reference", s.focus end
+            if s.action and s.action.alternate and s.alt then return "alternate" end
             if s.action then return "action" end
             if s.kind == "text" or not m.last or m.last == 0 then return "handled" end
             return "select", s.index
@@ -471,7 +583,7 @@ function View.input(ctx, ev, s)
             action = turn(s, m, -1)
         else return nil end
     else return nil end
-    if action then return action, s.index end
+    if action then return action, action == "reference" and s.focus or s.index end
     ctx:invalidate()
     return "handled"
 end

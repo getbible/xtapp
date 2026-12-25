@@ -58,6 +58,15 @@ if arg[1] then
             assert(links[i].book == ref.book and links[i].ch == ref.ch
                 and links[i].v == ref.v and links[i].label == ref.label)
             assert(table.concat(links[i].verses or {}, ",") == table.concat(ref.verses or {}, ","))
+            assert(#ref.spans > 0 and table.concat(ref.spans, ",") == table.concat(links[i].spans, ","))
+        end
+        if module == "tsk" then
+            local tokens = {"Lu 2:14", "Ro 5:8", "2Co 5:19-21", "Tit 3:4", "1Jo 4:9,10,19",
+                "1:14,18", "Ge 22:12", "Mr 12:6", "Ro 5:10", "8:32", "Mt 9:13", "1Ti 1:15,16"}
+            for i, token in ipairs(tokens) do
+                local span = refs[i].spans
+                assert(answer:sub(span[1], span[2]) == token)
+            end
         end
         print(module, #refs, refs[1].label)
     end
@@ -139,6 +148,27 @@ assert(old == answer and legacy and #none == 0 and ctx.requests == count)
 local updated, _, stale, restored = run(Study.comment, "study", "43", 3, 16, false)
 assert(updated == answer and not stale and #restored == 6 and ctx.requests == count + 1)
 assert(ctx.json:decode(ctx.storage:read("study-v1-index")).next == ctx.json:decode(previous).next)
+-- Between the text-only format and inline links, slots had a plain list.
+-- Stay usable offline, keep the old response on error, then upgrade once.
+for i, id in ipairs(ctx.json:decode(previous).keys) do
+    if id == key then
+        for _, ref in ipairs(restored) do ref.spans = nil end
+        assert(ctx.storage:write("study-v1-" .. i, key .. "\t" .. ctx.json:encode(restored) .. "\n" .. answer))
+    end
+end
+ctx.device = {radios=function() return {wifi_connected=false} end}
+local result, _, loaded, oldRefs = run(Study.comment, "study", "43", 3, 16, false)
+assert(result == answer and loaded and #oldRefs == 6 and ctx.requests == count + 1)
+ctx.device = nil
+local url = COMM .. "study/43/3.json"
+local reply = fixtures[url]
+fixtures[url] = nil
+local fallback, _, kept, current = run(Study.comment, "study", "43", 3, 16, false)
+assert(fallback == answer and kept and #current == 6 and ctx.requests == count + 2)
+fixtures[url] = reply
+assert(run(Study.comment, "study", "43", 3, 16, false) == answer)
+local fresh, _, savedAgain, linksAgain = run(Study.comment, "study", "43", 3, 16, false)
+assert(fresh == answer and savedAgain and linksAgain[1].spans and ctx.requests == count + 3)
 Study.lookup(ctx, "other", "word", false, function() error("cancelled callback") end)
 Study.cancel()
 ctx:drain()

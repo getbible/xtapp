@@ -42,26 +42,59 @@ function J.saved(ctx, tr)
     return list
 end
 
-function J.search(ctx, tr, query, starter, done, progress)
+function J.inScope(book, scope)
+    local id = tonumber(book)
+    if scope == "old_testament" then return id <= 39 end
+    if scope == "new_testament" then return id >= 40 and id <= 66 end
+    if scope == "deuterocanon" then return id > 66 end
+    return true
+end
+
+-- Limit memory to one page. Bible order can resume at the last chapter.
+-- For relevance, scan the selected chapters and keep the best remaining hits.
+function J.search(ctx, tr, query, starter, done, progress, options, after)
     local finish, later = operation(ctx, done)
-    local list, matches, i = J.saved(ctx,tr), {}, 0
-    local needle = query:lower()
+    local o, list, matches = options or {}, {}, {}
+    local selected, ranked = {}, o.sort == "relevance"
+    for _, id in ipairs(o.books or {}) do selected[tostring(id)] = true end
+    for _, ref in ipairs(J.saved(ctx,tr)) do
+        if J.inScope(ref.book,o.scope) and (not next(selected) or selected[ref.book]) then
+            list[#list+1] = ref
+        end
+    end
+    local score = require("domain.local_search").compile(query, o)
+    local limit = o.limit or 100
+    local i = not ranked and after and after.index - 1 or 0
+    local function add(ref, v, j, value)
+        -- The saved chapter order breaks ties without assigning a new ID.
+        if after and (value > after.score or (value == after.score and
+            (i < after.index or (i == after.index and j <= after.pos)))) then return end
+        local pos = #matches + 1
+        if pos > limit then
+            matches.more = true
+            if not ranked or value <= matches[limit].score then return end
+        end
+        while ranked and pos > 1 and matches[pos-1].score < value do pos = pos - 1 end
+        if #matches == limit then matches[limit] = nil end
+        local text = #v.text > 256 and v.text:sub(1,utf8.offset(v.text,0,257)-1) or v.text
+        table.insert(matches,pos,{book=ref.book, name=ref.name, ch=ref.ch, v=v.id, text=text,
+            index=i, pos=j, score=value})
+    end
     local function advance()
         i = i + 1
         local ref = list[i]
-        if not ref or #matches >= 100 then return finish(matches) end
-        if i % 20 == 1 then
+        if not ref then return finish(matches) end
+        if (i-1) % 20 == 0 then
+            if ctx.budget then ctx.budget:extend() end
             progress(ref.name .. " " .. ref.ch .. "\n\n" .. T("Chapters") .. "  " .. i .. "/" .. #list ..
                 "\n" .. T("Results") .. "  " .. #matches)
         end
         local function scan(verses, err)
             if not verses then return finish(nil, err) end
-            for _, v in ipairs(verses) do
-                if v.text:lower():find(needle,1,true) then
-                    local text = #v.text > 256 and v.text:sub(1,utf8.offset(v.text,0,257)-1) or v.text
-                    matches[#matches + 1] = {book=ref.book, name=ref.name, ch=ref.ch, v=v.id, text=text}
-                    if #matches == 100 then break end
-                end
+            for j, v in ipairs(verses) do
+                local value = score(v.text)
+                if value then add(ref, v, j, ranked and value or 0) end
+                if matches.more and not ranked then return finish(matches) end
             end
             later(advance)
         end
@@ -171,39 +204,14 @@ function J.download(ctx, tr, singleBook, done, progress)
     end)
 end
 
-function J.online(ctx, tr, query, offset, done)
+function J.online(ctx, tr, query, offset, done, options)
     local active = {}
     job = active
-    local q = query:gsub("[^%w._~-]", function(c) return string.format("%%%02X", c:byte()) end)
-    local url = "https://search.getbible.net/v2/" .. tr .. "?q=" .. q .. "&limit=10&offset=" .. offset
-    local handle, err = ctx.net:request({url=url, timeout_ms=30000}, function(ctx, res)
+    active.handle = require("domain.online_search").run(ctx,tr,query,offset,function(result,err)
         if job ~= active then return end
         job = nil
-        if not res.ok or res.status ~= 200 then return done(nil, res.err or "Search unavailable") end
-        local doc = ctx.json:decode(res.body or "")
-        if not doc or type(doc.results) ~= "table" or type(doc.query) ~= "table" then
-            return done(nil, "Invalid search response")
-        end
-        local results = {}
-        for _, group in pairs(doc.results) do
-            if type(group) == "table" and group.abbreviation == tr and type(group.verses) == "table" then
-                for _, verse in ipairs(group.verses) do
-                    if type(verse.text) == "string" and tonumber(verse.verse) and tonumber(group.chapter)
-                        and tonumber(group.book_nr) and type(group.book_name) == "string" then
-                        results[#results + 1] = {book=tostring(group.book_nr), name=group.book_name,
-                            ch=group.chapter, v=verse.verse, text=verse.text}
-                    end
-                end
-            end
-        end
-        table.sort(results, function(a,b)
-            if a.book ~= b.book then return tonumber(a.book) < tonumber(b.book) end
-            if a.ch ~= b.ch then return a.ch < b.ch end
-            return a.v < b.v
-        end)
-        done({rows=results, more=doc.query.has_more == true and offset < 10000})
-    end)
-    if not handle then job = nil; done(nil, err) else active.handle = handle end
+        done(result,err)
+    end,options)
 end
 
 return J

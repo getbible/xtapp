@@ -2,6 +2,7 @@ local Bible = require("domain.bible")
 local connected = require("domain.connection")
 local Jobs = require("domain.jobs")
 local Personal = require("domain.personal")
+local Bookmarks = require("domain.bookmarks")
 local Study = require("study_menu")
 local Topics = require("topic_menu")
 local View = require("view")
@@ -38,6 +39,7 @@ local function resume()
     reader.paragraphs = state.paragraphs == true
     reader.subtitle = reader.tr:upper()
     Personal.decorate(reader)
+    Bookmarks.decorate(ctx,reader)
     N.show(reader)
 end
 
@@ -76,21 +78,35 @@ end
 
 -- A reference opens over the source list. Back restores its selection and
 -- the prior reading position. Only an explicit jump changes that position.
-local function previewReference(link)
-    local tr = reader.tr
-    local function preview(verses)
-        local name = verses[1].bookName or link.name or link.label:match("^(.-) %d+:") or "#" .. link.book
+local function previewReference(link, remove)
+    local tr = link.tr or reader.tr
+    local ids = link.verses or {link.v}
+    local function preview(verses, _, reason)
+        local name = (verses[1] and verses[1].bookName) or link.name or link.label:match("^(.-) %d+:") or "#" .. link.book
+        local function assign(id)
+            Topics.bookmarks(ctx,reader,previewReference,{tr=tr,book=link.book,ch=link.ch,v=id,name=name})
+        end
+        local alternate = remove or {label=T("Bookmark verse"),run=function()
+            if #ids == 1 then return assign(ids[1]) end
+            local items = {}
+            for i,id in ipairs(ids) do
+                items[i] = {label=tostring(id),run=function() assign(id) end}
+            end
+            N.grid(T("Select a verse"),link.label,items,1,true)
+        end}
         local lines = {}
-        for _, id in ipairs(link.verses or {link.v}) do
-            local i = find(verses, id)
-            if not i then return N.text(link.label, tr:upper(), T("No results")) end
+        for _,id in ipairs(ids) do
+            local i = find(verses,id)
+            if not i then
+                return N.text(link.label,tr:upper(),reason and I.error(reason) or T("No results"),alternate)
+            end
             lines[#lines+1] = id .. "  " .. verses[i].text
         end
-        N.text(link.label, tr:upper(), table.concat(lines, "\n"), {label=T("Go to verse"), run=function()
-            display(tr, link.book, name, link.ch, verses, link.v)
+        N.text(link.label,tr:upper(),table.concat(lines, "\n"),{label=T("Go to verse"),alternate=alternate,run=function()
+            display(tr,link.book,name,link.ch,verses,link.v)
         end})
     end
-    if link.book == reader.book and link.ch == reader.ch then
+    if tr == reader.tr and link.book == reader.book and link.ch == reader.ch then
         link.name = reader.name
         return preview(reader.verses)
     end
@@ -98,9 +114,12 @@ local function previewReference(link)
         link.name = "John"
         return preview(starter())
     end
-    N.wait(link.label, function(cb)
-        Bible.verses(ctx, tr, link.book, link.ch, state.offline, cb)
-    end, preview, Bible.cancel)
+    N.wait(link.label,function(cb)
+        Bible.verses(ctx,tr,link.book,link.ch,state.offline or not connected(ctx),function(rows,err)
+            -- Allow removing a bookmark even if its text is not on this card.
+            cb(rows or {},nil,nil,err)
+        end)
+    end,preview,Bible.cancel)
 end
 
 local function books(tr, success)
@@ -333,21 +352,19 @@ verseMenu = function(p)
     local v = reader.verses[reader.index]
     local record = Personal.find(p) or {}
     local items = {
-        {label=record.marked and T("Remove bookmark") or T("Bookmark verse"), run=function()
-            update(p, not record.marked,record.note)
+        {label=T("Bookmark verse"),run=function()
+            Topics.bookmarks(ctx,reader,previewReference,p)
         end},
         {label=record.note and T("Read note") or T("Add note"), run=function()
             if record.note then return N.text(T("Note"),label(p),record.note) end
             N.ask(T("Note"),"",256,function(value) update(p,record.marked,value) end)
         end},
+        {label=T("Share"), run=function() require("share_menu").open(ctx,reader) end},
         {label=T("Dictionary"), run=function() Study.dictionary(ctx,v) end},
         {label=T("Commentary"), run=function() Study.comment(ctx,p,previewReference) end},
         {label=T("Translations"), run=function() catalogue(false) end},
         {label=T("Set as favorite"),run=function() setFavorite(p,v) end}
     }
-    items[#items+1] = {label=T("Global bookmarks"), run=function()
-        Topics.open(ctx, reader, previewReference, p)
-    end}
     if record.note then
         items[#items+1] = {label=T("Edit note"),run=function()
             N.ask(T("Edit note"),record.note,256,function(value) update(p,record.marked,value) end)
@@ -359,21 +376,21 @@ verseMenu = function(p)
     local page = N.menu(label(p), p.tr:upper() .. "  •  " .. T("Study"),items)
     local count = #items
     page.onReturn = function()
+        record = Personal.find(p) or {}
         for i=#items,count+1,-1 do items[i] = nil end
         Study.shortcuts(ctx, p, items, previewReference)
     end
     page.onReturn()
 end
 
-local function saved(notes)
+local function notes()
     local rows, err = Personal.list()
     if err then return N.error(err) end
     local items = {}
     for _, p in ipairs(rows) do
-        if (notes and p.note) or (not notes and p.marked) then
+        if p.note then
             items[#items+1] = {label=label(p) .. "  •  " .. p.tr:upper(),detail=p.note,run=function()
                 local function jump() open(p.tr,p.book,p.name,p.ch,p.v) end
-                if not notes then return jump() end
                 N.menu(label(p),p.tr:upper(),{
                     {label=T("Read note"),run=function() N.text(T("Note"),label(p),p.note) end},
                     {label=T("Go to verse"),run=jump},
@@ -387,7 +404,7 @@ local function saved(notes)
             end}
         end
     end
-    local title = notes and T("Notes") or T("My bookmarks")
+    local title = T("Notes")
     if #items == 0 then return N.text(title,T("Nothing saved yet"),T("Select a verse")) end
     N.menu(title, #items .. "  •  " .. T("Saved locally"),items)
 end
@@ -458,46 +475,8 @@ local function downloads()
     N.menu(T("Downloads"),tr:upper() .. "  •  " .. T("Saved chapters") .. "  " .. #list,items)
 end
 
-local function searchResult(query, rows, online, offset, more)
-    local tr, items = reader.tr, {}
-    for _, r in ipairs(rows) do
-        items[#items+1] = {label=label(r), detail=r.text,run=function()
-            open(tr,r.book,r.name,r.ch,r.v,nil,nil,not online)
-        end}
-    end
-    if #items == 0 then return N.text(T("Search"),query,T("No results")) end
-    if more then
-        items[#items+1] = {label=T("Load more results"),run=function()
-            N.wait(T("Search"),function(cb) Jobs.online(ctx,tr,query,offset+10,cb) end,
-                function(page)
-                    N.back()
-                    searchResult(query,page.rows,true,offset+10,page.more)
-                end,Jobs.cancel)
-        end}
-    end
-    local scope = online and (T("Online") .. " • " .. (offset+1) .. "–" .. (offset+#rows))
-        or (T("Results") .. "  " .. #rows .. (#rows == 100 and "+" or ""))
-    N.menu(query, tr:upper() .. "  •  " .. scope,items)
-end
-
 search = function()
-    local tr = reader.tr
-    local items = {{label=T("Search saved chapters"),detail=T("Available offline"),run=function()
-        N.ask(T("Search"),"",128,function(query)
-            N.wait(T("Search saved chapters"),function(cb,progress)
-                Jobs.search(ctx,tr,query,starter,cb,progress)
-            end,function(rows) searchResult(query,rows,false,0) end,Jobs.cancel)
-        end)
-    end}}
-    if not state.offline then
-        items[#items+1] = {label=T("Online search"),detail="getBible Search",run=function()
-            N.ask(T("Search"),"",128,function(query)
-                N.wait(T("Search"),function(cb) Jobs.online(ctx,tr,query,0,cb) end,
-                    function(page) searchResult(query,page.rows,true,0,page.more) end,Jobs.cancel)
-            end)
-        end}
-    end
-    N.menu(T("Search"),tr:upper(),items)
+    require("search_menu").open(ctx,reader,starter,open)
 end
 
 local function sizeMenu()
@@ -678,9 +657,9 @@ mainMenu = function()
         {label=T("Translations"),run=function() catalogue(false) end},
         {label=T("Search"),run=search},
         {label=T("Bookmarks"),run=function()
-            Topics.bookmarks(ctx,reader,previewReference,function() saved(false) end)
+            Topics.bookmarks(ctx,reader,previewReference)
         end},
-        {label=T("Notes"),run=function() saved(true) end},
+        {label=T("Notes"),run=notes},
         {label=T("Downloads"),run=downloads},
         {label=T("Open today’s Scripture"),run=function() dailyReading(false) end},
         {label=T("Settings"),run=settings},
@@ -694,6 +673,7 @@ function on_load(context)
     state.size = state.size or 24
     N.init(ctx)
     Personal.load(ctx)
+    Bookmarks.reset()
     View.prepare(ctx,state.size)
     local last, selected = state.last, state.translation
     display("kjv","43","John",3,starter())
