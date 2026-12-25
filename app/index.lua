@@ -48,10 +48,14 @@ local function resume()
     N.show(reader)
 end
 
+local function selectLanguage(tr)
+    state.translation = tr
+    return I.select(ctx, tr)
+end
+
 local function display(tr, book, name, ch, verses, v, last, daily)
     N.stopBackground()
-    state.translation = tr
-    local lang = I.select(ctx, tr)
+    local lang = selectLanguage(tr)
     local target = v and find(verses, v)
     reader = {kind="reader", title=name .. " " .. ch, name=name, tr=tr, book=book,
               ch=ch, verses=verses, index=target or 1, lastPage=last, daily=daily, lang=lang}
@@ -513,7 +517,12 @@ local function goToVerse()
 end
 
 local function dailyReading(initial, restore)
-    local tr = reader.tr
+    local pending = initial and reader.fallback and reader.fallback.dailyTr
+    local tr = pending and Edition.readable(ctx,pending) and pending or reader.tr
+
+    -- Localise the loading screen too. The bundled chapter underneath
+    -- remains KJV if the user presses Back or the request fails.
+    if tr ~= reader.tr then selectLanguage(tr) end
     N.wait(T("Open today’s Scripture"), function(done)
         -- The host can reconnect to saved Wi-Fi. Only explicit offline
         -- mode should prevent the request after a daily cache miss.
@@ -521,14 +530,19 @@ local function dailyReading(initial, restore)
             -- A failed first sync leaves the bundled KJV open and usable.
             if not data and initial then return done(false) end
             done(data, err)
-        end, tr)
+        end, tr, initial)
     end, function(data)
         if data then
-            display(tr,data.book,data.name,data.ch,data.verses,data.v,false,data.ids)
+            display(data.tr,data.book,data.name,data.ch,data.verses,data.v,false,data.ids)
             reader.fallback = restore
+        else
+            selectLanguage(reader.tr)
         end
         if initial then Dashboard.publish(ctx,reader) end
-    end, Daily.cancel)
+    end, function()
+        Daily.cancel()
+        selectLanguage(reader.tr)
+    end)
 end
 
 local function useFavorite()
@@ -630,7 +644,7 @@ local function controls()
 end
 
 settings = function()
-    N.menu(T("Settings"),"getBible",{
+    local items = {
         {label=T("Text size"),run=function() FontMenu.size(ctx,reader,resume) end},
         FontMenu.entry(ctx),
         {label=T("Verse layout"),run=function()
@@ -642,8 +656,17 @@ settings = function()
         {label=T("Sleep screen"),run=sleepMenu},
         {label=T("Downloads"),run=downloads},
         {label=T("Reading controls"),run=function() Buttons.open(ctx,controls) end},
-        {label=T("About"),run=function() require("about").open() end},
-    })
+    }
+    if ctx.widget or (ctx.device and ctx.device.model == "x4_pro") then
+        items[#items+1] = {label="Dynamic Desk",detail=T("Refresh"),run=function()
+            local sizes, err = Dashboard.refresh(ctx,reader)
+            local status = sizes and T("Saved locally") or T("Error")
+            local detail = sizes or err or T("The passage could not be loaded.")
+            N.text("Dynamic Desk","GetBible",status .. "\n" .. detail)
+        end}
+    end
+    items[#items+1] = {label=T("About"),run=function() require("about").open() end}
+    N.menu(T("Settings"),"getBible",items)
 end
 
 mainMenu = function()
@@ -699,6 +722,9 @@ function on_load(context)
         -- Retry on the next launch if the request fails or is cancelled.
         reader.fallback = ref()
         reader.fallback.pendingDaily = true
+        -- Remember the initial choice across disconnected launches. A
+        -- saved reader or an explicit translation always takes precedence.
+        if not last then reader.fallback.dailyTr = selected or Edition.first(ctx) end
         dailyReading(true)
     end
 end

@@ -9,6 +9,11 @@ ctx.budget.extend = function() return nil, "inactive" end
 ctx.package.image = function() return {width=640,height=267} end
 local function forbidden() error("Unexpected lock-screen side effect") end
 ctx.invalidate, ctx.save_state = forbidden, forbidden
+local marked, polyline = false, g.polyline
+function g:polyline(points,opts)
+    marked = true
+    return polyline(self,points,opts)
+end
 
 local feed = "https://raw.githubusercontent.com/trueChristian/daily-scripture/refs/heads/master/README.json"
 local api = "https://api.getbible.net/v2/kjv/"
@@ -21,6 +26,7 @@ local function wake()
     assert(loadfile("app/lock.lua", "t", s))()
     s.on_load(ctx)
     return function(reference)
+        marked = false
         s.on_draw(ctx,g)
         assert(g.texts[2]:find(reference,1,true), g.texts[2])
         return g.texts[1]
@@ -70,7 +76,9 @@ ctx.responses[feed] = {ok=false, err="no_network"}
 draw = wake()
 ctx:drain()
 draw("John 1:1-2")
-assert(ctx.requests == 5 and ctx.storage:read("daily-v1.json") == saved)
+assert(marked and ctx.requests == 5 and ctx.storage:read("daily-v1.json") == saved)
+quiet("John 1:1-2")
+assert(marked)
 
 -- Simulate losing the preparation window after reading the feed, before
 -- committing the private cache. The next session must still have yesterday.
@@ -90,6 +98,7 @@ ctx.responses[feed] = [[{"date":"2026-12-27","name":"John 1:2"}]]
 draw = wake()
 ctx:drain()
 assert(draw("2026-12-27") == "Second.")
+assert(not marked)
 quiet("John 1:2")
 assert(ctx.requests == 7 and ctx.state.last.tr == "aov" and ctx.state.last.v == 9)
 
@@ -106,6 +115,19 @@ ctx:drain()
 assert(draw("Johannes 1:2") == "Tweede.")
 assert(ctx.requests == 9 and ctx.urls[8] == aov.."books.json" and ctx.urls[9] == aov.."43/1.json")
 quiet("Johannes 1:2")
+-- A timer wake can forbid radio use. A downloaded passage and today's
+-- reference still suffice, with no HTTP requests or deferred work.
+local net,after = ctx.net,ctx.after
+for _,offline in ipairs({false,true}) do
+    assert(ctx.storage:remove("daily-v1-aov.json"))
+    ctx.state.offline,ctx.lock.net = offline,offline
+    if not offline then ctx.net = nil end
+    ctx.after = forbidden
+    assert(wake()("Johannes 1:2") == "Tweede.")
+    assert(not marked and ctx.requests == 9 and ctx.storage:read("daily-v1-aov.json"))
+    ctx.net,ctx.after = net,after
+end
+ctx.state.offline = false
 ctx.state.translation = "kjv"
 quiet("John 1:2")
 ctx.state.translation = "aov"

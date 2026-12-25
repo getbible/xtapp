@@ -69,6 +69,7 @@ end
 start("x4_classic")
 key("back")
 choose("Settings")
+assert(not draw():find("Dynamic Desk",1,true))
 choose("Reading controls")
 draw("X4 CLASSIC")
 choose("Button  ↑")
@@ -90,6 +91,18 @@ start("x4_pro", saved)
 assert(action("up") == "up" and action("down") == "down")
 key("back")
 tap("Settings")
+tap("Dynamic Desk","not_supported")
+key("back")
+ctx.widget = {
+    publish=function(_,id,snapshot)
+        assert(id=="bible" and snapshot.reference=="John 3:1")
+        return true
+    end,
+    sizes=function() return {["1x1"]={},["2x1"]={},["2x2"]={}} end,
+}
+tap("Dynamic Desk","Saved locally")
+draw("1×1   2×1   2×2")
+key("back")
 tap("Reading controls", "X4 PRO")
 assert(not hits["Button  ←"] and not hits["Button  →"])
 tap("Button  ↑")

@@ -220,6 +220,14 @@ for _,supported in ipairs({false,true}) do
     ctx.state.translation = "kjv"
     ctx.lock,ctx.net,ctx.input = {net=false},nil,nil
     function ctx.package:image() return nil end
+    -- A TTF can open at reader sizes but exhaust the large-size slots
+    -- during a lock wake. Keep using a real Hangul face for the verse.
+    local size = ctx.fonts.size
+    function ctx.fonts:size(px,sample)
+        local face = size(self,px,sample)
+        if px > 30 then face.px = nil end
+        return face
+    end
     on_load(ctx)
     assert(draw(ctx,g):find(supported and "사랑" or "John 3:16",1,true))
     assert(ctx.state.favorite.text=="사랑" and ctx.requests==0)

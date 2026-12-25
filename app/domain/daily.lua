@@ -163,11 +163,10 @@ function D.cancel()
     if op.bible then op.bible.cancel() end
 end
 
-function D.fetch(ctx, offline, callback, tr)
+function D.fetch(ctx, offline, callback, tr, allowKjvFallback)
     D.cancel()
     tr = tr or "kjv"
-    local path = cacheName(ctx, tr)
-    if not path then return callback(nil, MISSING) end
+    if not Edition.supported(tr) then return callback(nil, MISSING) end
     local date = today(ctx)
     if not date then return callback(nil, "Set the device date and time.") end
     local saved = D.saved(ctx, tr)
@@ -179,43 +178,60 @@ function D.fetch(ctx, offline, callback, tr)
 
     local op = {bible = require("domain.bible")}
     active = op
+    local fallback
     local function finish(result, err)
         if active ~= op then return end
+        if not result and fallback and err ~= STALE then
+            local retry = fallback
+            fallback = nil
+            return retry()
+        end
         active = nil
         callback(result, err)
     end
-    local function readChapter(record)
+    local function readChapter(record, edition)
         local function save(verses)
             if active ~= op then return end
             if today(ctx) ~= record.date then return finish(nil, STALE) end
             -- Store the date as digits even with single-precision JSON encoders.
-            record.tr, record.date, record.verses = tr, tostring(record.date), verses
+            record.tr, record.date, record.verses = edition, tostring(record.date), verses
             local bytes = ctx.json:encode(record)
             local result = resolve(record)
             if not result then return finish(nil, MISSING) end
-            if not bytes or not ctx.storage:write(path, bytes) then
+            if not bytes or not ctx.storage:write(cacheName(ctx,edition), bytes) then
                 return finish(result, "Could not save daily Scripture.")
             end
             finish(result)
         end
-        op.bible.verses(ctx, tr, record.book, record.ch, offline, function(verses)
+        op.bible.verses(ctx, edition, record.book, record.ch, offline, function(verses)
             if active ~= op then return end
             if not verses then return finish(nil, offline and OFFLINE or NETWORK) end
             -- Lock callbacks get one second. Keep the private cache write
             -- separate from the preceding chapter and index card writes.
-            if not ctx.lock or not ctx.lock.net then return save(verses) end
+            if offline or not ctx.lock or not ctx.lock.net then return save(verses) end
             op.handle = ctx:after(1, function() save(verses) end)
             if not op.handle then finish(nil, NETWORK) end
         end)
     end
     local function translate(record)
+        -- Only the automatic opening may fall back to KJV. Keep the
+        -- original coordinates so a missing passage needs no second feed
+        -- request and cannot put English text in the translated cache.
+        if allowKjvFallback then
+            local original = {book=record.book, name=record.name, ch=record.ch,
+                ids=record.ids, date=record.date}
+            fallback = function()
+                if known then return finish(source) end
+                readChapter(original, "kjv")
+            end
+        end
         op.bible.books(ctx, tr, offline, function(books)
             if active ~= op then return end
             if not books then return finish(nil, offline and OFFLINE or NETWORK) end
             for _, item in ipairs(books) do
                 if item.id == record.book then
                     record.name = item.name
-                    return readChapter(record)
+                    return readChapter(record, tr)
                 end
             end
             finish(nil, MISSING)
@@ -240,7 +256,7 @@ function D.fetch(ctx, offline, callback, tr)
             for _, item in ipairs(books) do
                 if slug(item.name) == wanted then
                     record.book, record.name = item.id, item.name
-                    if tr == "kjv" then return readChapter(record) end
+                    if tr == "kjv" then return readChapter(record, tr) end
                     return translate(record)
                 end
             end

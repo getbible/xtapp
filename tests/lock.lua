@@ -43,6 +43,12 @@ local reads, read = 0, ctx.storage.read
 function ctx.storage:read(name)
     local tr = ctx.state.translation or "kjv"
     local expected = tr == "kjv" and "daily-v1.json" or "daily-v1-" .. tr .. ".json"
+    -- Only a stale daily reading can check the retry window or use
+    -- KJV coordinates to look up the selected translation on the card.
+    if name == "daily-lock-window" or (tr ~= "kjv" and name == "daily-v1.json") then
+        assert(reads > 0)
+        return read(self,name)
+    end
     assert(name == expected, "Lock session opened unrelated private data")
     reads = reads + 1
     return read(self, name)
@@ -56,11 +62,12 @@ local function check(verse, caption, expectedReads)
     session.on_draw(ctx, g)
     local key = selected
     assert(#g.texts == 2 and g.texts[1] == verse and g.texts[2] == caption)
-    assert(reads == (expectedReads or 1))
+    local lookups = expectedReads or (ctx.state.translation=="aov" and 2 or 1)
+    assert(reads == lookups)
     selected = nil
     Wallpaper.draw(ctx, g)
     assert(selected == key and g.texts[1] == verse and g.texts[2] == caption and ctx.requests == 0)
-    assert(reads == (expectedReads or 1) * 2)
+    assert(reads == lookups + (expectedReads or 1))
     return key
 end
 

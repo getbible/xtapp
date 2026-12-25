@@ -85,7 +85,17 @@ local reader = {name="Johannes",ch=3,index=1,tr="aov",
     verses={{id=16,text=("字é"):rep(800),note="private note",marked=true}}}
 assert(Dashboard.publish(ctx,reader))
 assert(last.reference == "Johannes 3:16" and last.edition == "AOV" and last.verse:sub(-3) == "…")
+function ctx.widget:sizes()
+    return {["1x1"]={w=212,h=212},["2x2"]={w=440,h=440}}
+end
+assert(Dashboard.refresh(ctx,reader)=="1×1   2×2")
+local warning
+ctx.log = {warn=function(_,message) warning = message end}
+function ctx.widget:publish() return nil,"not_found" end
+local result,err = Dashboard.refresh(ctx,reader)
+assert(not result and err=="not_found")
+assert(warning:find("not_found",1,true) and not warning:find("private",1,true))
 ctx.widget = nil
-Dashboard.publish(ctx,reader)
-assert(writes == prior+1)
+result,err = Dashboard.refresh(ctx,reader)
+assert(not result and err=="not_supported" and writes==prior+2)
 print("Dashboard icon, verse layouts, daily opening, offline resume and privacy passed")

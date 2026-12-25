@@ -74,7 +74,15 @@ local function compose(ctx, g, width, bottom, verse, first)
     local large = math.min(width, ctx.screen.height) >= 700
     local ref = citation(verse, reference)
     local tr = verse.tr or "kjv"
-    local caption = Fonts.get(ctx, large and 24 or 18, tr)
+    -- A TTF available at reader sizes can fail at a larger size on a
+    -- memory-limited wake. A system font may measure missing-glyph boxes.
+    local needsFont = Fonts.script(ctx,tr)
+    local function face(px)
+        local font = Fonts.get(ctx,px,tr)
+        if font and (not needsFont or font.px) then return font end
+    end
+    local caption = face(large and 24 or 18) or face(Fonts.pixels(ctx,18))
+    if not caption then return false end
     local gap = large and 32 or 22
     local margin = width // 14
     local w = width - margin * 2
@@ -84,15 +92,17 @@ local function compose(ctx, g, width, bottom, verse, first)
     local sizes = large and {60, 50, 42, 34, 28, 22, 18} or {44, 38, 32, 26, 22, 18, 16}
     local multi = not first and verse.firstText and verse.firstText ~= text
     for i = 1, multi and 4 or #sizes do
-        local font = Fonts.get(ctx, sizes[i], tr)
-        local options = {font = font, align = "center", wrap = "word", line_gap = font.line_height // 5}
-        local _, h, used = font:layout(text, w, available, options)
-        if not used then return false end -- XTApp rejects RTL strings even at smaller sizes.
-        if used == #text then
-            local y = (bottom - h - gap - refH) // 2
-            g:text_box(margin, y, w, h, text, options)
-            g:text_box(margin, y + h + gap, w, refH, ref, {font = caption, align = "center", line_gap = 0})
-            return true
+        local font = face(sizes[i])
+        if font then
+            local options = {font = font, align = "center", wrap = "word", line_gap = font.line_height // 5}
+            local _, h, used = font:layout(text, w, available, options)
+            if not used then return false end -- XTApp rejects RTL strings even at smaller sizes.
+            if used == #text then
+                local y = (bottom - h - gap - refH) // 2
+                g:text_box(margin, y, w, h, text, options)
+                g:text_box(margin, y + h + gap, w, refH, ref, {font = caption, align = "center", line_gap = 0})
+                return true
+            end
         end
     end
     return false

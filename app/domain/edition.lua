@@ -27,6 +27,22 @@ function Edition.selected(ctx)
     return Edition.readable(ctx, tr) and tr or "kjv"
 end
 
+-- First launch only. Each edition covers the 66 standard books. Choose
+-- the oldest complete text, not the date of the latest module update.
+-- XTApp distinguishes the two Chinese scripts by region.
+local defaults = {
+    zh="cus", ["zh-TW"]="cut", en="kjv", ja="japbungo", ko="korean",
+    tr="turkish", de="luther1545", fr="martin", es="sse", it="giovanni",
+    pt="almeida", nl="statenvertaling", ru="synodal", pl="polgdanska",
+    cs="bkr", hu="karoli", vi="vietnamese", th="thai", el="moderngreek",
+    sv="swekarlxii1873",
+}
+
+function Edition.first(ctx)
+    local tr = ctx.i18n and defaults[ctx.i18n.locale]
+    return Edition.readable(ctx, tr) and tr or "kjv"
+end
+
 function Edition.favorite(ctx)
     local verse = ctx.state.favorite
     if type(verse) == "table" and Edition.readable(ctx, verse.tr) then return verse end

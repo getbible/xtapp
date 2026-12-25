@@ -12,7 +12,11 @@ GetBible API requests specify `User-Agent: XTAppGetBible/1.0`. The identifier is
 
 ## Reading
 
-On first launch, getBible opens today’s Scripture in the **King James Version**. It checks the cache first and lets XTApp reconnect to saved Wi-Fi unless you have enabled offline mode. If the date or passage is unavailable, the bundled KJV John 3 opens immediately after the check. The reader tries again on the next launch unless you navigate. Normal exits save the last translation, book, chapter, verse and position within a split verse. A new day never moves an existing reading position.
+On first launch, getBible uses the device language to open today’s Scripture and localise the controls. No setup or font download is required. English, unmatched languages, missing fonts and unavailable passages fall back to the **King James Version**. Change Bibles at any time under **Menu → Translations**. The reader remembers your Bible, book, chapter, verse and position within a split verse. Changing the system language later leaves your selection intact.
+
+The reader checks the cache first and lets XTApp reconnect to saved Wi-Fi unless you have enabled offline mode. If the date or passage is unavailable even in KJV, it opens the bundled KJV John 3. Until you navigate, the next launch retries the original choice without detecting the language again.
+
+The [first-launch defaults](app/domain/edition.lua) cover 20 XTApp locales. To change a default, edit the language mapping there. Prefer the oldest documented complete edition, checking book and chapter coverage in the [v2 catalogue](https://api.getbible.net/v2/translations.json) and each edition’s data. The module update date is separate from the translation date. Simplified and Traditional Chinese have separate editions. Arabic, Malay, Indonesian and Tibetan currently use KJV.
 
 | Action | Keys | Touch |
 | --- | --- | --- |
@@ -38,7 +42,9 @@ Open **Edit note** from a verse or the Notes list to change its text. **Delete n
 
 ## Dashboard shortcut
 
-On devices with Dynamic Desk, open GetBible once to populate the widget. In the dashboard editor, add **GetBible** and choose a size. Tap anywhere on the tile to open the reader.
+On devices with Dynamic Desk, open GetBible once and return to the desktop. Use the **Dynamic Desk editor in the XTEINK phone app** to place **GetBible** and choose a size. Tap anywhere on the tile to open the reader. The reader itself has no widget picker. X4 Classic has no Dynamic Desk.
+
+On X4 Pro, enable **Settings → Network → Interconnect**, pair the reader through **Nearby Devices** in the phone app and open the connected reader’s desktop editor. If GetBible is missing, open **GetBible → Settings → Dynamic Desk** on the reader. This refreshes the current tile and reports the result from the device. **Saved locally** and a list of sizes mean the reader accepted the widget data. Reconnect the phone and reopen the editor. An error of `not_found` means the running package does not recognise the widget ID. An error of `not_supported` means the host has no usable desk. This check does not change the desktop layout.
 
 | Size | Content |
 | --- | --- |
@@ -101,10 +107,10 @@ Choose **Share** on a verse, then the verse itself, a range endpoint or individu
 
 - **Open today’s Scripture** uses the selected Bible. The [daily feed](https://github.com/trueChristian/daily-scripture) supplies the reference and date. The text, local book name and exact verse IDs come from [getBible v2](https://getbible.net/api/bible/v2/). A missing passage in an edition cannot be silently replaced by text from another edition.
 - Choose **Set as favorite** on a verse. Under **Settings → Sleep screen → Show on sleep screen**, choose **Daily verse** or **Favorite verse**. Favorites keep their original text and translation even if the book is later removed. Neither notes nor bookmark details appear on the sleep screen.
-- **Preview** uses the actual lock renderer. Tap or press Back to return. **Enable** requests system confirmation. **Disable** returns control to the previous system choice. This integration works during device sleep. A powered-off reader cannot fetch data.
+- **Preview** uses the actual lock renderer. Tap or press Back to return. **Enable** requests system confirmation. **Disable** returns control to the previous system choice. The dedicated sleep screen works when locking from GetBible, other InkApps or the home screen. The built-in EPUB/TXT reader uses a separate cover, which GetBible leaves untouched. The widget’s `lock: false` hides the reading position on a locked Dynamic Desk and does not disable the dedicated sleep screen.
 - The local date chooses one of three monochrome scenes, the Sea of Galilee, Bethlehem or the Mount of Olives. The same scene can recur on consecutive days. Each has a portrait and a landscape composition with the getBible.life signature built into the artwork.
 - Daily mode checks the device date on each permitted wake. The firmware schedules checks hourly where supported. A current reading needs no network. After a failure the locked reader can retry in the next four-hour window. A new date or edition starts a fresh attempt. The firmware can defer connections, including at low battery. Offline and Favorite modes make no sleep-screen requests.
-- The date shown belongs to the saved reading. Failed updates leave the last successful reading for that edition intact. The bundled John 3:16 fallback has no daily date. A long daily passage can show its first complete verse with the corresponding reference.
+- The date shown belongs to the saved reading. If a refresh fails, a crossed-out Wi-Fi symbol accompanies the previous reading. Today’s saved KJV reference can also locate the passage in a downloaded translation without a network connection. The bundled John 3:16 fallback has no daily date. A long daily passage can show its first complete verse with the corresponding reference.
 
 ## Downloads and privacy
 
