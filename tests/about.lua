@@ -54,14 +54,14 @@ assert(text:find("GetBible\n"..statement(),1,true))
 assert(not text:find("About",1,true) and not text:find("•  XTApp",1,true))
 assert(not text:find("John 3") and not text:find("GPL") and not text:find("getbible/app"))
 local titles = {
-    "Documentation", "CrossWire Module Integration", "CrossWire Bible Society",
-    "App Functionality Support", "Source code", "Apache License 2.0", "True Christian Church"
+    "CrossWire Bible Society", "CrossWire Module Integration", "App Functionality Support",
+    "API Documentation", "Source code", "Apache License 2.0", "© True Christian Church"
 }
 local urls = {
-    "https://getbible.net/",
-    "https://getbible.net/project/builders/",
     "https://wiki.crosswire.org/Frontends:getBible",
+    "https://getbible.net/project/builders/",
     "https://git.vdm.dev/getBible/support",
+    "https://getbible.net/",
     "https://github.com/getbible/xtapp",
     "https://github.com/getbible/xtapp?tab=Apache-2.0-1-ov-file",
     "https://truechristian.church/"
@@ -69,7 +69,8 @@ local urls = {
 for i,url in ipairs(urls) do
     if i > 1 then text = press("down") end
     assert(text:find("\n"..titles[i].."\n",1,true),titles[i])
-    if i == 3 then assert(text:find("The SWORD Project",1,true)) end
+    if i == 1 then assert(text:find("The SWORD Project",1,true)) end
+    if i == 7 then assert(text:find("GetBible XTApp · GetBible APIs",1,true)) end
     dark = i % 2 == 0
     assert(press("ok"):find(url,1,true))
     assert(code.url == url)
@@ -139,7 +140,7 @@ do
     local View = require("view")
     local small,canvas = Support.new(480,320)
     local page = {kind="menu",title="GetBible",intro=statement():rep(2),introAt=1,
-        items={{label="Documentation",detail=urls[1]},{label="Support",detail=urls[4]}}}
+        items={{label="API Documentation",detail=urls[4]},{label="Support",detail=urls[3]}}}
     local function drawPage()
         View.draw(small,canvas,page)
         return page._layout

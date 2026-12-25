@@ -2,11 +2,11 @@
 
 One Lua reader for X4 Classic, X4 Pro, X4 Neo and X6. The Studio project lives in [app](app) and targets XTApp API 2.40 on compatible Gancao firmware. The host supplies fonts, the keyboard, connectivity and storage. There is no Flutter runtime or WebView.
 
-[Documentation](https://getbible.net/) · [App Functionality Support](https://git.vdm.dev/getBible/support) · [Source code](https://github.com/getbible/xtapp)
+[App Functionality Support](https://git.vdm.dev/getBible/support) · [API Documentation](https://getbible.net/) · [Source code](https://github.com/getbible/xtapp)
 
 The [CrossWire Bible Society](https://wiki.crosswire.org/Frontends:getBible) lists getBible as a front end for the SWORD Project. The [getBible v2 builder](https://github.com/getbible/v2_builder) keeps every Bible translation in the API in sync with its source SWORD module. Downloaded copies remain available offline.
 
-Open **Settings → About** for documentation, [CrossWire Module Integration](https://getbible.net/project/builders/), app functionality support, source code, the Apache license and [True Christian Church](https://truechristian.church/), the project custodian. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Settings → Reading controls** shows the physical directions available on this device and includes a help guide.
+Open **Settings → About** for the CrossWire wiki entry, [CrossWire Module Integration](https://getbible.net/project/builders/), app functionality support, API documentation, source code, the Apache license and the copyright notice. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Settings → Reading controls** shows the physical directions available on this device and includes a help guide.
 
 ## Reading
 
@@ -169,7 +169,7 @@ With the linked preview running, use `node scripts/studio.mjs --store-media` to 
 
 ## Sources and notices
 
-Copyright © 2026 [True Christian Church](https://truechristian.church/). The getBible XTApp source code is released under the [Apache License 2.0](LICENSE).
+GetBible XTApp and the GetBible APIs © [True Christian Church](https://truechristian.church/). The GetBible XTApp source code is released under the [Apache License 2.0](LICENSE).
 
 The interface resources derived from getbible/app carry their upstream [GPLv3](app/data/gpl-3.txt) terms. The [project credits](app/data/credits.txt) describe the SWORD integration and identify the getBible.life artwork. Each translation and study module retains its own distribution terms. The [bundled excerpt notice](app/data/john3-notice.json) accompanies the starter chapter.
 
