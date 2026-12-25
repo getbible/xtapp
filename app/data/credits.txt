@@ -1,21 +1,29 @@
-getBible XTApp
-https://getbible.net/
-Copyright © 2026 True Christian Church
-https://truechristian.church/
-Apache License 2.0
-
-App Functionality Support
-https://git.vdm.dev/getBible/support
-
-Source code
-https://github.com/getbible/xtapp
+GetBible XTApp
 
 GetBible is an open-source platform and a recognised front end for the CrossWire Bible Society’s SWORD Project. United by a shared commitment to making God’s Word accessible to everyone, GetBible provides a unified collection of APIs that remain synchronised with their corresponding SWORD modules, preserving the integrity and consistency of the source material.
 
 Each Bible translation, dictionary and commentary remains subject to its respective copyright, licensing and distribution terms.
 
+CrossWire Bible Society · The SWORD Project
 https://wiki.crosswire.org/Frontends:getBible
+
+CrossWire Module Integration
 https://getbible.net/project/builders/
+
+App Functionality Support
+https://git.vdm.dev/getBible/support
+
+API Documentation
+https://getbible.net/
+
+Source code
+https://github.com/getbible/xtapp
+
+Apache License 2.0 · GetBible XTApp
+https://github.com/getbible/xtapp?tab=Apache-2.0-1-ov-file
+
+GetBible XTApp and the GetBible APIs © True Christian Church
+https://truechristian.church/
 
 Choose a Bible under Translations and open Translation details for its license, attribution and source.
 https://getbible.net/api/bible/

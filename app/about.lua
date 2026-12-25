@@ -10,13 +10,13 @@ function About.open()
         return {label=title, detail=detail or url, run=function() N.link(title, url) end}
     end
     local page = N.menu("GetBible", nil, {
-        link(T("Documentation"), "https://getbible.net/"),
-        link(T("CrossWire Module Integration"), "https://getbible.net/project/builders/"),
         link("CrossWire Bible Society", "https://wiki.crosswire.org/Frontends:getBible", "The SWORD Project"),
+        link(T("CrossWire Module Integration"), "https://getbible.net/project/builders/"),
         link(T("App Functionality Support"), "https://git.vdm.dev/getBible/support"),
+        link(T("API Documentation"), "https://getbible.net/"),
         link(T("Source code"), repo),
         link("Apache License 2.0", repo .. "?tab=Apache-2.0-1-ov-file", "getBible XTApp"),
-        link("True Christian Church", "https://truechristian.church/")
+        link("© True Christian Church", "https://truechristian.church/", "GetBible XTApp · GetBible APIs")
     })
     page.intro = T("GetBible is an open-source platform and a recognised front end for the CrossWire Bible Society’s SWORD Project.") .. " "
         .. T("United by a shared commitment to making God’s Word accessible to everyone, GetBible provides a unified collection of APIs that remain synchronised with their corresponding SWORD modules, preserving the integrity and consistency of the source material.") .. "\n\n"
