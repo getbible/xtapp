@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// One-shot preview through the official local XTApp MCP. Login stays in Studio.
+// The official local XTApp MCP uses the author's signed-in Studio tab.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, parse, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const projectDir = fileURLToPath(new URL('../app', import.meta.url))
-const device = process.argv[2] ?? 'x4_pro'
+const mode = process.argv[2] ?? 'x4_pro'
 
 function pluginDir() {
   if (process.env.XTAPP_MCP_DIR) return resolve(process.env.XTAPP_MCP_DIR)
@@ -63,7 +63,7 @@ async function callStudio(cwd, name, args = {}) {
   }
 }
 
-async function preview(cwd) {
+async function preview(cwd, device) {
   const result = await callStudio(cwd, 'run_xtapp_preview', { device })
   if (result?.userStatus === 'error') {
     throw new Error('Studio failed to start the app. Inspect the Problems panel in the preview tab.')
@@ -114,16 +114,39 @@ async function verify(cwd) {
   console.log(`Verified ${paths.length} source files and ${keys.length} images against the Studio project.`)
 }
 
+// Store artwork lives outside the device bundle. Validate both files before
+// replacing either draft image. A normal preview never updates the listing.
+async function uploadArtwork(cwd) {
+  const artwork = [['icon', 512, 512], ['cover', 1200, 675]].map(([kind, width, height]) => {
+    const sourcePath = resolve(projectDir, '../store', `getbible-store-${kind}.png`)
+    const png = readFileSync(sourcePath)
+    if (png.length < 33 || png.length > 4 * 1024 * 1024 ||
+        png.toString('hex', 0, 8) !== '89504e470d0a1a0a' ||
+        png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height) {
+      throw new Error(`Expected a ${width}×${height} PNG up to 4 MiB for the store ${kind}.`)
+    }
+    return { action: 'upload', kind, sourcePath }
+  })
+  const draft = await callStudio(cwd, 'xtapp_store_listing', { action: 'get' })
+  if (draft?.action !== 'store_get') throw new Error('Could not open the linked store listing.')
+  for (const item of artwork) {
+    const result = await callStudio(cwd, 'xtapp_store_media', item)
+    if (result?.action !== 'media_upload') throw new Error(`Unconfirmed store ${item.kind} upload.`)
+    console.log(`Uploaded the store ${item.kind} to the draft.`)
+  }
+}
+
 try {
   if (process.env.CI || process.env.GITHUB_ACTIONS) {
     throw new Error('Run this preview locally. Studio session URLs must stay out of CI logs.')
   }
-  if (process.argv.length > 3 || !['--check', 'x4_pro', 'x4_classic', 'x4_neo', 'x6'].includes(device)) {
-    throw new Error('Usage: node scripts/studio.mjs [--check|x4_pro|x4_classic|x4_neo|x6]')
+  if (process.argv.length > 3 || !['--check', '--store-media', 'x4_pro', 'x4_classic', 'x4_neo', 'x6'].includes(mode)) {
+    throw new Error('Usage: node scripts/studio.mjs [--check|--store-media|x4_pro|x4_classic|x4_neo|x6]')
   }
   const cwd = pluginDir()
-  if (device !== '--check') await preview(cwd)
+  if (!mode.startsWith('--')) await preview(cwd, mode)
   await verify(cwd)
+  if (mode === '--store-media') await uploadArtwork(cwd)
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1
