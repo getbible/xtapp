@@ -632,19 +632,19 @@ local function about()
     local function link(title, url, detail)
         return {label=title, detail=detail or url, run=function() N.link(title, url) end}
     end
-    local page = N.menu("getBible", T("About") .. "  •  XTApp", {
-        link(T("Website"), "https://getbible.net/"),
-        link("getBible  •  SWORD", "https://getbible.net/project/builders/"),
+    local page = N.menu("GetBible", nil, {
+        link(T("Documentation"), "https://getbible.net/"),
+        link(T("CrossWire Module Integration"), "https://getbible.net/project/builders/"),
         link("CrossWire Bible Society", "https://wiki.crosswire.org/Frontends:getBible", "The SWORD Project"),
-        link(T("App support"), "https://git.vdm.dev/getBible/support"),
+        link(T("App Functionality Support"), "https://git.vdm.dev/getBible/support"),
         link(T("Source code"), repo),
         link("Apache License 2.0", repo .. "?tab=Apache-2.0-1-ov-file", "getBible XTApp"),
-        link("© 2026 True Christian Church", "https://truechristian.church/")
+        link("True Christian Church", "https://truechristian.church/")
     })
     page.intro = table.concat({
-        T("The CrossWire Bible Society lists getBible as a SWORD front end."),
-        T("The getBible builders keep every Bible translation in sync with its CrossWire SWORD module."),
-        T("Each translation has its own distribution terms.")
+        T("GetBible is a front-end for the CrossWire Bible Society - Sword modules."),
+        T("GetBible's APIs are in perfect sync with the CrossWire modules."),
+        T("Each translation, dictionary and commentary has its own distribution terms.")
     }, " ")
 end
 

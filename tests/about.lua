@@ -42,9 +42,18 @@ ctx.state.offline = true
 on_load(ctx)
 render()
 local text = about()
-assert(text:find("CrossWire Bible Society",1,true) and text:find("CrossWire SWORD module",1,true))
-assert(text:find("every Bible translation",1,true))
+local introduction = {
+    "GetBible is a front-end for the CrossWire Bible Society - Sword modules.",
+    "GetBible's APIs are in perfect sync with the CrossWire modules.",
+    "Each translation, dictionary and commentary has its own distribution terms."
+}
+assert(text:find("GetBible\n"..table.concat(introduction," "),1,true))
+assert(not text:find("About",1,true) and not text:find("•  XTApp",1,true))
 assert(not text:find("John 3") and not text:find("GPL") and not text:find("getbible/app"))
+local titles = {
+    "Documentation", "CrossWire Module Integration", "CrossWire Bible Society",
+    "App Functionality Support", "Source code", "Apache License 2.0", "True Christian Church"
+}
 local urls = {
     "https://getbible.net/",
     "https://getbible.net/project/builders/",
@@ -55,7 +64,9 @@ local urls = {
     "https://truechristian.church/"
 }
 for i,url in ipairs(urls) do
-    if i > 1 then press("down") end
+    if i > 1 then text = press("down") end
+    assert(text:find("\n"..titles[i].."\n",1,true),titles[i])
+    if i == 3 then assert(text:find("The SWORD Project",1,true)) end
     dark = i % 2 == 0
     assert(press("ok"):find(url,1,true))
     assert(code.url == url)
@@ -81,8 +92,10 @@ for tr,lang in pairs(ctx.json:decode(ctx.package:read("languages.json"))) do
         for _, wh in ipairs({{480,800},{800,480},{552,768},{768,552},{758,1024},{1024,758}}) do
             ctx.screen.width,ctx.screen.height = wh[1],wh[2]
             local visible = render()
-            assert(visible:find(T("Each translation has its own distribution terms."),1,true),lang)
-            assert(visible:find(T("The getBible builders keep every Bible translation in sync with its CrossWire SWORD module."),1,true),lang)
+            for _,sentence in ipairs(introduction) do
+                assert(visible:find(T(sentence),1,true),lang.." "..wh[1].."x"..wh[2])
+            end
+            assert(visible:find(T("Documentation"),1,true),lang)
             assert(visible:find("https://getbible.net/",1,true))
         end
         press("back")
