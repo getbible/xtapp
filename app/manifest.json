@@ -342,5 +342,9 @@
         "2x2": "widgets/bible_2x2.json"
       }
     }
+  ],
+  "app_icon_l": "app_icon_l",
+  "preload_assets": [
+    "app_icon_l"
   ]
 }

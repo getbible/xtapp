@@ -13,6 +13,7 @@ jq -e '
     and (.api | test("^2[.][0-9]+$")) and .permissions == ["net"]
     and (.entry | test("^([A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.]lua$"))
     and (.app_icon_s | test("^[A-Za-z0-9_-]{1,23}$"))
+    and (.app_icon_l | test("^[A-Za-z0-9_-]{1,23}$"))
     and (.widgets | type == "array" and length > 0 and length <= 8)
     and all(.widgets[].layouts[]; test("^widgets/[A-Za-z0-9_-]+[.]json$"))
     and .lockscreen == {"entry":"lock.lua","interval_sec":3600,"net":true,"net_interval_sec":3600}
@@ -30,7 +31,9 @@ icon="assets/$(jq -r .app_icon_s "$manifest").png"
 cmp -s LICENSE app/data/apache-2.0.txt || fail "Packaged Apache license differs from LICENSE."
 
 # Package only application files. Exclude test doubles, sessions and local configuration.
-files=(manifest.json)
+large_icon="assets/$(jq -r .app_icon_l "$manifest").xic"
+[[ -s app/$large_icon && $(wc -c < "app/$large_icon") -le 2097152 ]] || fail "Missing or oversized $large_icon"
+files=(manifest.json "$large_icon")
 while IFS= read -r layout; do
     [[ -s app/$layout && $(wc -c < "app/$layout") -le 8192 ]] || fail "Missing or oversized widget layout $layout"
     files+=("$layout")
