@@ -1,5 +1,6 @@
 -- A list owns one short-lived page of verse text. The topic itself contains
 -- only coordinates. Reopening it in a different Bible cannot reuse old text.
+local Api = require("domain.api")
 local Bible = require("domain.bible")
 local Edition = require("domain.edition")
 local N = require("navigation")
@@ -115,7 +116,7 @@ function Passages:query(items, retries)
         if self.remaining then return self:nextItem(self.remaining) end
         self:finish()
     end
-    local handle,err = ctx.net:request({url=url,timeout_ms=30000},receive)
+    local handle,err = Api.request(ctx, {url=url,timeout_ms=30000},receive)
     if not handle and err == "busy" and (retries or 0)<8 then
         handle = ctx:after(200,function()
             if self.stop == token then self:query(items,(retries or 0)+1) end

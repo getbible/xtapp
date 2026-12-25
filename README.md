@@ -8,6 +8,8 @@ The [CrossWire Bible Society](https://wiki.crosswire.org/Frontends:getBible) lis
 
 Open **Settings → About** for the CrossWire wiki entry, [CrossWire Module Integration](https://getbible.net/project/builders/), app functionality support, API documentation, source code, the Apache license and the copyright notice. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Settings → Reading controls** shows the physical directions available on this device and includes a help guide.
 
+GetBible API requests specify `User-Agent: XTAppGetBible/1.0`. The identifier is the same for everyone. It includes no personal or device identifiers. Studio runs in a browser, which may substitute its own user agent. If a browser rejects the header before receiving an HTTP response, the reader can retry with the original headers. The GitHub font downloads and daily reference feed use the host defaults.
+
 ## Reading
 
 On the first launch, getBible opens the daily Scripture in the **King James Version**. With no usable clock or network it can still open the bundled KJV John 3. Normal exits save the last translation, book, chapter, verse and position within a split verse. A new day never moves an existing reading position.
@@ -139,7 +141,9 @@ The 52 translated packs contain 150 labels each, following [getbible/app](https:
 
 The [font collection](fonts) contains 11 TrueType files and their licences. The [download catalogue](app/data/fonts.json) maps them to 51 language codes. Only the catalogue ships with the reader. **More translations** and translation search show editions that need a font and the download size. Selecting one downloads its font from a pinned revision of this repository. After verification, open **Font** and choose the displayed filename in XTApp. GetBible checks the new font and returns to the selected passage. Cancelling the picker keeps the previous edition. A matching copy on the card works offline.
 
-The reader stages each transfer in its own card folder. Allow space for both the temporary file and the installed font. The reader verifies the length and the SHA-256 digest of the ordered binary SHA-256 hashes of successive 64 KiB blocks. It checks each block again while copying to the shared **Fonts** folder. A different file with the same name stays intact.
+Before starting a transfer, the reader checks whether it can write to **Fonts**. The Studio preview can expose a readable folder and return `not_supported` on writes. In that case, GetBible shows the filename and setup instructions. Select **Download font** to display a QR code for the pinned file. In Studio, use the preview gear to upload the TTF. The SDK does not let an app assign a system font.
+
+The reader stages each transfer in its own card folder. Allow space for both the temporary file and the installed font. If the connection drops or times out before the file is saved, the reader retries in 96 KiB ranges. A full card or an offline reader does not trigger another transfer. The reader verifies the length and the SHA-256 digest of the ordered binary SHA-256 hashes of successive 64 KiB blocks. It checks each block again while copying to the shared **Fonts** folder. A different file with the same name stays intact.
 
 To add fonts, commit the redistributable TrueType files, their licences and `fonts/languages.json` under the repository’s top-level `fonts/` directory. The mapping uses paths relative to that directory as keys and arrays of GetBible language codes as values. Check glyph coverage against the Scripture and interface text before assigning a language. Keep the font commit accessible on GitHub.
 

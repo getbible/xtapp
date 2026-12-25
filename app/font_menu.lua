@@ -4,6 +4,9 @@ local Fonts = require("domain.fonts")
 local N = require("navigation")
 local T = require("domain.i18n").t
 local Menu = {}
+local function setupInstructions()
+    return T("Add a .ttf file to the fonts/ folder on your card. Choose the font in Apps → Settings → Font. In Studio, upload it in preview settings.")
+end
 
 local function available(ctx)
     return ctx.system and ctx.system:can_open("settings.font")
@@ -44,9 +47,20 @@ end
 
 local function activate(ctx, tr, font)
     local download = require("domain.font_download")
-    N.reading(font.name,function(done)
-        download.install(ctx,font,done)
+    N.reading(font.name,function(done,progress)
+        download.install(ctx,font,function(name,err)
+            -- Studio's simulated card may have no writable Fonts folder.
+            -- Offer setup with the exact file rather than a storage error.
+            if err == "not_supported" then return done(false) end
+            done(name,err)
+        end,function(bytes,total)
+            progress(T("Loading") .. "…  " .. math.floor(100.0*bytes/total) .. "%")
+        end)
     end,function(name)
+        if not name then
+            return N.text(T("Font"),tr:upper(),font.name .. "\n\n" .. setupInstructions(),
+                {label=T("Download font"),run=function() N.link(T("Download font"),font.url) end})
+        end
         -- Only a user action can leave the app for the system picker.
         local action = available(ctx) and {label=T("Font"),run=function() open(ctx,tr) end}
         N.text(T("Font"),tr:upper(),T("Choose {font} in the system font list.",{font=name}),action)
@@ -90,7 +104,7 @@ function Menu.help(ctx, edition)
     local name = current(ctx)
     N.text(T("Font"), name and (title .. "  •  " .. name) or title,
         T("Only translations supported by your fonts are shown.") .. "\n\n" ..
-        T("Add a .ttf file to the fonts/ folder on your card. Choose the font in Apps → Settings → Font. In Studio, upload it in preview settings."),action)
+        setupInstructions(),action)
 end
 
 function Menu.size(ctx, reader, resume)

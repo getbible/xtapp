@@ -1,5 +1,6 @@
 -- Whole-commentary downloads run in the foreground on XTApp's single HTTP
 -- slot. Resume uses published book revisions, never the 96-answer study ring.
+local Api = require("domain.api")
 local A = require("domain.commentary_archive")
 local JSON = require("domain.bible_json")
 local Store = {}
@@ -285,7 +286,7 @@ function Store.download(ctx,module,done,progress,reuse,keep)
         local busy = 0
         local function send()
             if ctx.device and ctx.device.keep_awake then ctx.device:keep_awake(120000) end
-            local handle,err = ctx.net:request(request,function(_,reply) step(reply) end)
+            local handle,err = Api.request(ctx, request,function(_,reply) step(reply) end)
             if handle then op.handle = handle
             elseif err == "busy" and busy < 8 then
                 busy = busy+1

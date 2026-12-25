@@ -1,6 +1,7 @@
 -- One data/index pair per translation keeps a whole Bible well under the
 -- 512-file app limit. Append the index entry last. A cancelled download or
 -- an interrupted append can leave unused bytes, never a partial chapter.
+local Api = require("domain.api")
 local decode = require("domain.bible_json")
 local connected = require("domain.connection")
 local catalogue = require("domain.catalogue")
@@ -294,7 +295,7 @@ local function transfer(ctx, path, range, parse, callback, revalidate)
         else
             options.save = {to = "files", name = TEMP}
         end
-        local job, err = ctx.net:request(options, receive)
+        local job, err = Api.request(ctx, options, receive)
         if pending ~= op then return end
         if job then op.job = job
         elseif err == "busy" and busy < 10 then

@@ -1,5 +1,6 @@
 -- Search v2 ranks individual verses in matches, independently of the
 -- chapter order in results. Pages are transient and never stored on card.
+local Api = require("domain.api")
 local Edition = require("domain.edition")
 local Search = {}
 local ROOT = "https://search.getbible.net/v2/"
@@ -179,7 +180,7 @@ function Search.run(ctx, tr, query, offset, done, options)
         if not ctx.net or ctx.state.offline then return finish(nil, "Unavailable offline", true) end
         local req = request(ctx, tr, p)
         if not req then return finish(nil, "Invalid search") end
-        local handle, err = ctx.net:request(req, receive)
+        local handle, err = Api.request(ctx, req, receive)
         if not handle and err == "busy" and busy < 3 then
             busy = busy + 1
             return later(300)
