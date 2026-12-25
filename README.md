@@ -135,7 +135,22 @@ The selected translation's language code chooses the interface, including dialog
 
 The 52 translated packs contain 147 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes use English. Translations are machine-assisted and need native-speaker review.
 
-XTApp 2.x rejects right-to-left text even with a suitable font. The reader filters the v2 catalogue by its `direction` column before saving the list. It also checks older offline lists and saved references, which can lack direction information. A hidden sleep favourite falls back to the daily verse. Existing downloads, notes and bookmarks are preserved. A note from a hidden edition opens its passage in the current Bible. The two Coptic editions use English controls because their interface pack uses Arabic.
+XTApp currently rejects right-to-left text even with a suitable font. The reader filters the v2 catalogue by its `direction` column before saving the list. It also checks older offline lists and saved references, which can lack direction information. A hidden sleep favourite falls back to the daily verse. Existing downloads, notes and bookmarks are preserved. A note from a hidden edition opens its passage in the current Bible. The two Coptic editions use English controls because their interface pack uses Arabic.
+
+### SDK follow-up for right-to-left Scripture
+
+**Revisit when XTApp supports bidirectional layout and script shaping.** The XTApp 2.42.1 contract still rejects right-to-left text during font selection, measurement, layout and drawing. Installing a font alone cannot restore these editions.
+
+| Language | Editions currently hidden |
+| --- | --- |
+| Hebrew | Aleppo Codex (`aleppo`), OT Westminster Leningrad Codex (`codex`), Hebrew Modern (`modernhebrew`) |
+| Arabic | Smith and Van Dyke (`arabicsv`) |
+| Dari | Dari Translation (`dari`) |
+| Syriac | Peshitta NT (`peshitta`) |
+
+When the SDK changes, check [edition filtering](app/domain/edition.lua), [interface language selection](app/domain/i18n.lua), [font coverage](app/domain/fonts.lua) and [text layout](app/view.lua) together. Gate support by device capability so older readers keep working. Refresh previously filtered catalogues without clearing downloads, notes or bookmarks.
+
+Extend [direction tests](tests/direction.lua) and [font tests](tests/fonts.lua). On a button reader and a touchscreen, verify joined letters, vowel marks, mixed verse numbers and punctuation, line wrapping, selection, search results and sleep-screen references. Check both fresh and offline sessions with a reader fluent in each language before enabling it.
 
 To verify regenerated packs, supply the matching Flutter source checkout. Omit the final flag to regenerate them.
 
