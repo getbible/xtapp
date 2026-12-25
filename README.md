@@ -2,11 +2,11 @@
 
 One Lua reader for X4 Classic, X4 Pro, X4 Neo and X6. The Studio project lives in [app](app) and targets XTApp API 2.40 on compatible Gancao firmware. The host supplies fonts, the keyboard, connectivity and storage. There is no Flutter runtime or WebView.
 
-[Official website](https://getbible.net/) · [App support](https://git.vdm.dev/getBible/support) · [Source code](https://github.com/getbible/xtapp)
+[Documentation](https://getbible.net/) · [App Functionality Support](https://git.vdm.dev/getBible/support) · [Source code](https://github.com/getbible/xtapp)
 
 The [CrossWire Bible Society](https://wiki.crosswire.org/Frontends:getBible) lists getBible as a front end for the SWORD Project. The [getBible v2 builder](https://github.com/getbible/v2_builder) keeps every Bible translation in the API in sync with its source SWORD module. Downloaded copies remain available offline.
 
-Open **Settings → About** for the official website, [API builders](https://getbible.net/project/builders/), CrossWire, support and source links. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Settings → Reading controls** shows the physical directions available on this device and includes a help guide.
+Open **Settings → About** for documentation, [CrossWire Module Integration](https://getbible.net/project/builders/), app functionality support, source code, the Apache license and [True Christian Church](https://truechristian.church/), the project custodian. Select a link to display its address and a QR code for your phone. The reader creates the code offline. **Settings → Reading controls** shows the physical directions available on this device and includes a help guide.
 
 ## Reading
 
@@ -115,7 +115,7 @@ The published hashes identify revisions. A local CRC checks each stored record w
 
 The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup. Scripture, source names, license text and personal content keep their original wording.
 
-The 52 translated packs contain 143 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
+The 52 translated packs contain 144 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes and unknown editions use English. The XTApp text renderer rejects right-to-left runs. The six affected UI codes (ar, cop, hbo, he, prs and syr) use English controls and unsupported text can appear as [RTL]. The translations are machine-assisted and need native-speaker review. Script coverage also depends on the device font.
 
 To verify regenerated packs, supply the matching Flutter source checkout. Omit the final flag to regenerate them.
 
@@ -139,7 +139,13 @@ To preview locally, install the [official Studio MCP](https://github.com/linchua
 node scripts/studio.mjs x4_pro
 ```
 
-Other targets are x4_classic, x4_neo and x6. If prompted, open the private Studio URL and sign in, keep the tab open, then run the command again. Rerun after edits. Keep session links and credentials out of Git and CI logs.
+Other targets are x4_classic, x4_neo and x6. If prompted, open the private Studio URL and sign in, keep the tab open, then run the command again. Keep session links and credentials out of Git and CI logs.
+
+### Keeping the repository and Studio in sync
+
+Use the same checkout and linked Studio tab for each revision. Before editing an existing project, run `node scripts/studio.mjs --check`. This compares the local files with Studio without starting a preview. It reports missing or changed files and imports Studio-only additions for review. Existing local files are preserved. Resolve any differences before pushing a new preview.
+
+After editing, test and sync the same revision with `node scripts/studio.mjs x4_pro` or the chosen device. The command checks every source file and image against Studio and fails on differences. After pushing the branch, check that `git status --short -- app` is empty and `git diff HEAD @{upstream} -- app` shows no changes. Keep edits made in Studio in the same branch by pulling them before the next sync.
 
 The Studio integration requires a signed-in author session. Use **Save** in Studio to persist the cloud project. Before submitting a store release, verify the listing and media, push to a physical device for self-testing, check sleep and wake with Wi-Fi disabled and enabled, and submit through Studio's review flow. CI stops at the source artifact.
 

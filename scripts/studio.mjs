@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // One-shot preview through the official local XTApp MCP. Login stays in Studio.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, readdirSync } from 'node:fs'
+import { join, parse, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
@@ -24,7 +24,7 @@ function pluginDir() {
   throw new Error('Enable xtapp_studio in Codex or set XTAPP_MCP_DIR to the installed plugin folder.')
 }
 
-async function preview(cwd) {
+async function callStudio(cwd, name, args = {}) {
   const bundle = join(cwd, 'mcp', 'server.bundle.mjs')
   if (!existsSync(bundle)) throw new Error('The plugin folder must contain mcp/server.bundle.mjs.')
   const child = spawn(process.execPath, [bundle], { cwd, stdio: ['pipe', 'pipe', 'ignore'] })
@@ -49,7 +49,7 @@ async function preview(cwd) {
       }
       if (message.id === 1) {
         send('notifications/initialized', {})
-        send('tools/call', { name: 'run_xtapp_preview', arguments: { projectDir, device } }, 2)
+        send('tools/call', { name, arguments: { projectDir, ...args } }, 2)
       } else if (message.id === 2) {
         return message.result?.structuredContent
       }
@@ -63,14 +63,8 @@ async function preview(cwd) {
   }
 }
 
-try {
-  if (process.env.CI || process.env.GITHUB_ACTIONS) {
-    throw new Error('Run this preview locally. Studio session URLs must stay out of CI logs.')
-  }
-  if (process.argv.length > 3 || !['x4_pro', 'x4_classic', 'x4_neo', 'x6'].includes(device)) {
-    throw new Error('Usage: node scripts/studio.mjs [x4_pro|x4_classic|x4_neo|x6]')
-  }
-  const result = await preview(pluginDir())
+async function preview(cwd) {
+  const result = await callStudio(cwd, 'run_xtapp_preview', { device })
   if (result?.userStatus === 'error') {
     throw new Error('Studio failed to start the app. Inspect the Problems panel in the preview tab.')
   }
@@ -87,8 +81,49 @@ try {
   if (result.dropped?.length || result.warnings?.some(w => /skipped|truncated/i.test(w))) {
     throw new Error('Studio skipped source files or assets. Check the Studio project before continuing.')
   }
-  if (result.keptAssets?.length) console.warn('Studio retained images found only in your browser project.')
-  console.log(`getBible is running on ${device} in Studio. Rerun this command after edits.`)
+  console.log(`getBible is running on ${device} in Studio.`)
+}
+
+// The official pull compares source hashes and the original or converted
+// image hashes. It never replaces a differing local file in this mode.
+async function compare(cwd, selection) {
+  const result = await callStudio(cwd, 'pull_xtapp_studio_source', { ...selection, overwrite: false })
+  if (result?.status !== 'pulled' || result.errors?.length) {
+    throw new Error('Could not verify the linked Studio project. Keep its signed-in preview open.')
+  }
+  const { missing, skipped, written } = result
+  if (missing.length) console.error('Missing in Studio:', missing.join(', '))
+  if (skipped.length) console.error('Different in Studio:', skipped.join(', '))
+  if (written.length) console.error('New files imported from Studio:', written.join(', '))
+  if (missing.length || skipped.length || written.length) {
+    throw new Error('Review the differences and reconcile the project before continuing.')
+  }
+}
+
+async function verify(cwd) {
+  const paths = [], keys = []
+  for (const file of readdirSync(projectDir, { recursive: true })) {
+    const path = file.split(sep).join('/')
+    if (/^assets\/[^/]+\.(png|xic)$/i.test(path)) keys.push(parse(path).name)
+    else if (/\.lua$|^manifest\.json$|^(data|lang|widgets)\/.*\.(json|tsv|txt)$/.test(path)) paths.push(path)
+  }
+  // An explicit list detects missing entries. A second pass over the
+  // Studio catalogue catches files and images added in the browser.
+  await compare(cwd, { paths, keys })
+  await compare(cwd)
+  console.log(`Verified ${paths.length} source files and ${keys.length} images against the Studio project.`)
+}
+
+try {
+  if (process.env.CI || process.env.GITHUB_ACTIONS) {
+    throw new Error('Run this preview locally. Studio session URLs must stay out of CI logs.')
+  }
+  if (process.argv.length > 3 || !['--check', 'x4_pro', 'x4_classic', 'x4_neo', 'x6'].includes(device)) {
+    throw new Error('Usage: node scripts/studio.mjs [--check|x4_pro|x4_classic|x4_neo|x6]')
+  }
+  const cwd = pluginDir()
+  if (device !== '--check') await preview(cwd)
+  await verify(cwd)
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

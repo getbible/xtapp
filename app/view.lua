@@ -63,6 +63,10 @@ local function metrics(ctx, g, s)
     local body = font(ctx, s.size or 24, large)
     local reading = s.kind == "reader"
     local head = small.line_height + (reading and 10 or normal.line_height + 8)
+    local single = s.intro ~= nil and s.subtitle == nil
+    if single then
+        head = max(normal.line_height, small.line_height + 6) + 8
+    end
     local foot = small.line_height + 14
     local top = y + head + (reading and 8 or pad * 3 // 4)
     local footer = (edge.top or 0) + h - foot - 4
@@ -73,7 +77,7 @@ local function metrics(ctx, g, s)
     return {
         x = x, y = y, w = w - 2 * pad, pad = pad, top = top,
         bottom = bottom - (s.action and foot + 8 or 0), header = head, footer = footer, footHeight = foot,
-        small = small, normal = normal, body = body,
+        small = small, normal = normal, body = body, single = single,
         lineGap = max(4, body.line_height // 5),
         button = button, buttonText = buttonText, buttonHeight = small.line_height + 6,
     }
@@ -143,7 +147,7 @@ local function header(ctx, g, m, s)
     backButton(ctx,g,m)
     local h = m.header - 6
     local left = m.x
-    if s.title == "getBible" and ctx.package and ctx.package.image then
+    if (s.title == "getBible" or s.title == "GetBible") and ctx.package and ctx.package.image then
         local logo = ctx.package:image("getbible")
         if logo then
             g:image(logo, left - m.pad // 2, m.y, {w = h, h = h})
@@ -154,9 +158,12 @@ local function header(ctx, g, m, s)
     local title = s.title or "getBible"
     local face = m.normal
     if (face:measure(title) or area) > area then face = m.small end
-    label(g, face, left, m.y + (m.normal.line_height - face.line_height) // 2, area, title, true)
-    label(g, m.small, left, m.y + m.normal.line_height + 2, area,
-        (s.subtitle and s.subtitle ~= "") and s.subtitle or "getBible")
+    local titleHeight = m.single and (m.header - 6) or m.normal.line_height
+    label(g, face, left, m.y + (titleHeight - face.line_height) // 2, area, title, true)
+    if not m.single then
+        label(g, m.small, left, m.y + m.normal.line_height + 2, area,
+            (s.subtitle and s.subtitle ~= "") and s.subtitle or "getBible")
+    end
     g:rect(m.x, m.y + m.header, m.w, 1, fill)
 end
 
@@ -189,7 +196,7 @@ end
 
 local function menuCapacity(m, lines, intro)
     local gap = lines * (m.small.line_height + 2)
-    local content = m.normal.line_height + gap
+    local content = (m.linkHeight or m.normal.line_height) + gap
     local depth = max(54, content + (intro and 10 or m.pad))
     return max(1, (m.bottom - m.top) // depth), gap
 end
@@ -204,7 +211,17 @@ end
 local function menu(g, m, s)
     local n = #s.items
     s.index = clamp(s.index, n)
+    local tx = m.x + m.pad
+    local tw = m.w - m.pad * 2 - 20
     if s.intro then
+        -- Long translated link names need a second line on narrow screens.
+        -- Reserve it before calculating pagination and tap targets.
+        for _,item in ipairs(s.items) do
+            if m.small:measure(item.label) > tw then
+                m.linkHeight = m.small.line_height * 2 + 2
+                break
+            end
+        end
         local opts = {font=m.small, wrap="word", line_gap=3}
         local height = m.bottom - m.top - m.pad - 84
         local _, used, bytes = m.small:layout(s.intro, m.w, height, opts)
@@ -233,9 +250,11 @@ local function menu(g, m, s)
         local item, active = s.items[i], i == s.index
         local y = m.top + (i - m.first) * row
         local detail = item.detail and item.detail ~= ""
-        local textY = y + (row - m.normal.line_height - ((detail or s.detailLines) and gap or 0)) // 2
-        local tx = m.x + m.pad
-        local tw = m.w - m.pad * 2 - 20
+        local compact = s.intro and m.normal:measure(item.label) > tw
+        local wrapped = compact and m.small:measure(item.label) > tw
+        local face = compact and m.small or m.normal
+        local titleHeight = wrapped and m.linkHeight or face.line_height
+        local textY = y + (row - titleHeight - ((detail or s.detailLines) and gap or 0)) // 2
         if active then
             g:rect(m.x, y, m.w, row - 2, {fill = true, radius = 7})
             local rx, mid = m.x + m.w - m.pad, y + row // 2
@@ -243,15 +262,20 @@ local function menu(g, m, s)
         elseif i < m.last and i + 1 ~= s.index then
             g:rect(tx, y + row - 1, m.w - 2 * m.pad, 1, fill)
         end
-        label(g, m.normal, tx, textY, tw, item.label, active, "left", active)
+        if wrapped then
+            g:text_box(tx,textY,tw,titleHeight,item.label,
+                {font=face,bold=active,color=active and 0 or 15,wrap="word",line_gap=2})
+        else
+            label(g, face, tx, textY, tw, item.label, active, "left", active)
+        end
         if detail and s.detailLines then
             local opts = {font=m.small, color=active and 0 or 15, wrap="word", line_gap=2, overflow="ellipsis"}
-            local top = textY + m.normal.line_height + 2
+            local top = textY + titleHeight + 2
             local text = slice(item.detail,1,2048)
             local _, err = g:text_box(tx,top,tw,gap-2,text,opts)
             if err == "invalid_argument" then g:text_box(tx,top,tw,gap-2,supported(text),opts) end
         elseif detail then
-            label(g, m.small, tx, textY + m.normal.line_height + 2, tw, item.detail, false, "left", active)
+            label(g, m.small, tx, textY + titleHeight + 2, tw, item.detail, false, "left", active)
         end
     end
     if n == 0 then label(g, m.normal, m.x, m.top, m.w, T("No results")) end
