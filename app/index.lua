@@ -512,16 +512,21 @@ local function goToVerse()
     N.grid(T("Go to verse"),reader.title,items,reader.index,true)
 end
 
-local function dailyReading(initial)
+local function dailyReading(initial, restore)
     local tr = reader.tr
     N.wait(T("Open today’s Scripture"), function(done)
-        Daily.fetch(ctx, state.offline or (initial and not connected(ctx)), function(data, err)
+        -- The host can reconnect to saved Wi-Fi. Only explicit offline
+        -- mode should prevent the request after a daily cache miss.
+        Daily.fetch(ctx, state.offline, function(data, err)
             -- A failed first sync leaves the bundled KJV open and usable.
             if not data and initial then return done(false) end
             done(data, err)
         end, tr)
     end, function(data)
-        if data then display(tr,data.book,data.name,data.ch,data.verses,data.v,false,data.ids) end
+        if data then
+            display(tr,data.book,data.name,data.ch,data.verses,data.v,false,data.ids)
+            reader.fallback = restore
+        end
         if initial then Dashboard.publish(ctx,reader) end
     end, Daily.cancel)
 end
@@ -680,17 +685,20 @@ function on_load(context)
         if requested ~= selected and Edition.readable(ctx,requested) then
             return switch(requested,last)
         end
-        if not Edition.readable(ctx,selected) then
-            -- Avoid loading an unreadable chapter. Leave the position
-            -- intact until the user navigates or chooses another Bible.
-            return FontMenu.help(ctx,selected)
-        end
+        if last.pendingDaily then return dailyReading(true) end
+        -- A removed font must not turn startup into a font setup screen.
+        -- Keep the original reference until the reader navigates in KJV.
+        if not Edition.readable(ctx,selected) then return dailyReading(true,last) end
         open(last.tr,last.book,last.name,last.ch,last.v,nil,function()
             reader.resumeOffset = last.offset
             Dashboard.publish(ctx,reader)
             refreshSleepScreen()
         end)
     else
+        -- John 3 is a temporary starting point, not a reading choice.
+        -- Retry on the next launch if the request fails or is cancelled.
+        reader.fallback = ref()
+        reader.fallback.pendingDaily = true
         dailyReading(true)
     end
 end
@@ -705,9 +713,11 @@ end
 
 function on_input(_, ev)
     if refreshing then Daily.cancel(); refreshing = false end
-    local index = reader.index
+    local index, flow = reader.index, reader._flow
+    local page = flow and flow.number
     local result = N.input(Buttons.translate(ctx,ev))
-    if reader.index ~= index then reader.fallback = nil end
+    -- Turning a page within a long verse also counts as navigation.
+    if reader.index ~= index or (flow and flow.number ~= page) then reader.fallback = nil end
     return result
 end
 
@@ -715,7 +725,8 @@ function on_leave()
     N.cancelReading()
     Study.cancelDownloads()
     N.stopBackground()
-    if refreshing then Daily.cancel(); refreshing = false end
+    Daily.cancel()
+    refreshing = false
     local p = reader.fallback or ref()
     local flow = reader._flow
     local start = flow and flow.starts[flow.number]

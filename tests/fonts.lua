@@ -117,7 +117,7 @@ local function reopen(previous,supported)
     end
     on_load(ctx)
     local text = draw(ctx,g)
-    if text:find("fonts/",1,true) then text = key("back") end
+    assert(not text:find("Download font",1,true) and not ctx.system.opened)
     assert(text:find(supported and "사랑" or "Nicodemus",1,true),text)
     key("back")
     local list = choose(3)
@@ -155,6 +155,29 @@ first.state.last.lang = "en" -- Old saved language metadata must not override Ko
 local blocked = reopen(first,false)
 local restored = reopen(blocked,true)
 assert(restored.state.last.tr=="korean" and restored.state.last.v==16)
+
+-- With no Hangul font, show today's KJV from the card without opening
+-- setup. Closing it untouched must preserve the Korean verse and offset.
+do
+    local ctx,g = device(false,restored)
+    ctx.storage.data = {} -- Keep the daily cache local to this session.
+    function ctx.clock:now() return {valid=true,year=2026,month=12,day=25} end
+    ctx.state.last.offset = 2
+    assert(ctx.storage:write("daily-v1.json",ctx.json:encode({
+        tr="kjv",date="20261225",book="54",name="1 Timothy",ch=1,ids={5},
+        verses={{id=5,text="Daily reading."},{id=6,text="Next verse."}}
+    })))
+    on_load(ctx)
+    assert(draw(ctx,g):find("Daily reading.",1,true))
+    assert(ctx.requests==0 and not ctx.system.opened)
+    on_leave()
+    assert(ctx.state.translation=="korean" and ctx.state.last.v==16 and ctx.state.last.offset==2)
+    on_load(ctx)
+    draw(ctx,g)
+    on_input(ctx,{type="key",key="down",phase="down"})
+    on_leave()
+    assert(ctx.state.translation=="kjv" and ctx.state.last.book=="54" and ctx.state.last.v==6)
+end
 
 -- Start in English with a fresh online catalogue. The new book name and
 -- loading title need Hangul before the language of the controls changes.

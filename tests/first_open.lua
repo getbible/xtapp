@@ -38,7 +38,7 @@ local function sleepMenu()
 end
 
 -- Failed first sync and an explicitly offline installation both have a
--- usable starter passage. Only the connected case should attempt HTTP.
+-- usable starter passage. Only the offline preference prevents HTTP.
 for _, offline in ipairs({false, true}) do
     fresh()
     ctx.state.offline = offline
@@ -48,7 +48,40 @@ for _, offline in ipairs({false, true}) do
     press("ok","John 3:1")
     assert(ctx.requests == (offline and 0 or 1))
     on_leave(ctx)
+    assert(ctx.state.last.pendingDaily)
 end
+
+-- An untouched starter must not become a permanent reading position.
+-- Simulate a saved network with a sleeping radio, then exit mid-request.
+ctx.device = {radios=function() return {wifi_connected=false} end}
+ctx.state.offline = false
+on_load(ctx)
+assert(ctx.requests == 1 and ctx.urls[1] == feed)
+on_leave(ctx)
+ctx:drain()
+assert(ctx.state.last.pendingDaily and not ctx.net.busy)
+ctx.responses[feed] = [[{"date":"2026-12-25","name":"John 3:16"}]]
+ctx.responses[api.."books.json"] = [[{"43":{"nr":43,"name":"John","abbreviation":"kjv"}}]]
+ctx.responses[api.."43/3.json"] = [[{"abbreviation":"kjv","book_nr":43,"chapter":3,
+    "verses":[{"verse":16,"text":"Reconnected."}]}]]
+on_load(ctx)
+render("Reconnected.")
+on_leave(ctx)
+assert(ctx.state.last.v == 16 and not ctx.state.last.pendingDaily)
+
+-- Navigating within John 3 makes that position intentional, even offline.
+fresh()
+ctx.state.offline = true
+on_load(ctx)
+render("Nicodemus")
+press("down")
+on_leave(ctx)
+ctx.state.offline = false
+on_load(ctx)
+render("Nicodemus")
+press("ok","John 3:2")
+assert(ctx.requests == 0)
+on_leave(ctx)
 
 fresh()
 local enabled, requested = false, false

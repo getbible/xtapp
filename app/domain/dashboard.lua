@@ -13,9 +13,9 @@ local function excerpt(value, limit)
 end
 
 function Dashboard.publish(ctx,reader)
-    -- A failed restore leaves the starter chapter underneath the error.
-    -- Keep the previous tile until the reader has a real location again.
-    if not ctx.widget or reader.fallback then return end
+    -- A new reader can publish the bundled passage offline. When a
+    -- saved position cannot be restored, keep the existing tile instead.
+    if not ctx.widget or (reader.fallback and not reader.fallback.pendingDaily) then return end
     local verse = reader.verses[reader.index]
     local icon = ctx.package:image("getbible")
     if not icon or not verse then return end

@@ -144,8 +144,11 @@ ctx.input.pointer = false
 ctx.input.keys = {up=true, down=true, left=true, right=true, ok=true, back=true}
 ctx.device = {radios=function() return {wifi_connected=false} end}
 function ctx.clock:now() return {valid=true, year=2026, month=12, day=25} end
+local daily = "https://raw.githubusercontent.com/trueChristian/daily-scripture/refs/heads/master/README.json"
+ctx.responses[daily] = {ok=false,status=0,err="no_network"}
 on_load(ctx)
 show("John 3")
+assert(ctx.requests == 1 and ctx.urls[1] == daily)
 key("back","Books and chapters")
 assert(not pick(4,"Search"):find("Online search",1,true))
 ctx.responses["https://search.getbible.net/v2/kjv?q=Skip%20me&limit=7&offset=0"]={ok=false,status=0,err="no_network"}
@@ -172,5 +175,5 @@ key("ok","Luke 2:14")
 key("back","Verse 14")
 on_leave(ctx)
 assert(ctx.state.last.book == "42" and ctx.state.last.ch == 2 and ctx.state.last.v == 14)
-assert(ctx.state.offline == nil and ctx.requests == 1)
+assert(ctx.state.offline == nil and ctx.requests == 2 and ctx.urls[2]:find("search.getbible.net",1,true))
 print("Classic six-key navigation, saved search and chapter grids without Wi-Fi passed")

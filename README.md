@@ -12,7 +12,7 @@ GetBible API requests specify `User-Agent: XTAppGetBible/1.0`. The identifier is
 
 ## Reading
 
-On the first launch, getBible opens the daily Scripture in the **King James Version**. With no usable clock or network it can still open the bundled KJV John 3. Normal exits save the last translation, book, chapter, verse and position within a split verse. A new day never moves an existing reading position.
+On first launch, getBible opens today’s Scripture in the **King James Version**. It checks the cache first and lets XTApp reconnect to saved Wi-Fi unless you have enabled offline mode. If the date or passage is unavailable, the bundled KJV John 3 opens immediately after the check. The reader tries again on the next launch unless you navigate. Normal exits save the last translation, book, chapter, verse and position within a split verse. A new day never moves an existing reading position.
 
 | Action | Keys | Touch |
 | --- | --- | --- |
@@ -131,7 +131,9 @@ The published hashes identify revisions. A local CRC checks each stored record w
 
 For Korean, open **Menu → Translations → More translations** and select **Korean**. GetBible downloads [Nanum Gothic Regular](https://raw.githubusercontent.com/getbible/xtapp/5545555e88d265b73726c4ea48da66fd29a0907f/fonts/nanum/NanumGothic-Regular.ttf) if needed. When prompted, open **Font** and select `NanumGothic-Regular.ttf`. XTApp requires you to confirm the font in its own settings. If Korean already appears in the main list, select it there. Studio’s default MiSans lacks Hangul. To test with a custom font in Studio, upload the same file in the preview settings.
 
-**Menu → Translations** tests representative letters from each edition at the sizes used by the controls, headings and Scripture. Basic Latin can use the built-in system fonts. Other scripts require a matching TrueType font. The check runs locally for both fresh and cached lists. It cannot guarantee every rare character or complex text layout. If a previously selected font becomes unavailable, the reader offers font setup and keeps the saved position. You can go back to the bundled KJV while you choose a font. Navigating to another passage replaces the saved position.
+**Menu → Translations** tests representative letters from each edition at the sizes used by the controls, headings and Scripture. Basic Latin can use the built-in system fonts. Other scripts require a matching TrueType font. The check runs locally for both fresh and cached lists. It cannot guarantee every rare character or complex text layout.
+
+If the saved Bible’s font is missing, getBible opens today’s KJV passage or the bundled John 3 without prompting for a download. Restore the font and reopen the app to resume the original verse. Navigating in KJV or choosing another Bible replaces the saved position.
 
 The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup. Scripture, source names, license text and personal content keep their original wording.
 
