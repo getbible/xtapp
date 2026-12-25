@@ -13,18 +13,78 @@ local function current(ctx)
     return Fonts.get(ctx, Fonts.pixels(ctx,ctx.state.size or 24)).name
 end
 
-local function open(ctx)
+local function open(ctx, edition)
     if available(ctx) then
+        ctx.state.fontRequest = edition
         local _, err = ctx.system:open("settings.font")
         if not err then return end
+        ctx.state.fontRequest = nil
     end
     Menu.help(ctx)
 end
 
+-- Read only the small, trusted package index. No network requests are
+-- made when opening or filtering the translation list.
+function Menu.sources(ctx)
+    if not (ctx.files and ctx.files.folder) then return end
+    local bytes = ctx.package:read("fonts.json")
+    local list = bytes and ctx.json:decode(bytes)
+    if not list or #list == 0 then return end
+    local folder = ctx.files:folder("Fonts")
+    if not folder then return end
+    local sources = {}
+    for _,font in ipairs(list) do
+        -- One card lookup per font, even when many editions share it. This
+        -- is only a label hint. Installation checks the entire file.
+        font.present = folder:size(font.name) == font.bytes
+        for _,lang in ipairs(font.languages) do sources[lang] = font end
+    end
+    return sources
+end
+
+local function activate(ctx, tr, font)
+    local download = require("domain.font_download")
+    N.reading(font.name,function(done)
+        download.install(ctx,font,done)
+    end,function(name)
+        -- Only a user action can leave the app for the system picker.
+        local action = available(ctx) and {label=T("Font"),run=function() open(ctx,tr) end}
+        N.text(T("Font"),tr:upper(),T("Choose {font} in the system font list.",{font=name}),action)
+    end,download.cancel)
+end
+
+local function actionFor(ctx, tr, font)
+    local size = string.format("%.1f MiB",font.bytes / 1048576)
+    if font.bytes < 104858 then size = ((font.bytes+1023)//1024) .. " KiB" end
+    return {label=font.present and T("Font") or T("Download font"),
+        detail=font.present and font.name or size,run=function() activate(ctx,tr,font) end}
+end
+
+function Menu.offer(ctx, sources, edition)
+    local font = sources[Fonts.script(ctx,edition.id)]
+    if not font then return end
+    local action = actionFor(ctx,edition.id,font)
+    -- A title in the target script can itself require the missing font.
+    local name = edition.name
+    if name:find("[^ -~]") then name = edition.id:upper() end
+    if edition.language ~= "" and not edition.language:find("[^ -~]") and edition.language ~= name then
+        name = name .. "  •  " .. edition.language
+    end
+    return {label=name,detail=action.label .. "  •  " .. action.detail,run=action.run}
+end
+
 function Menu.help(ctx, edition)
     local action
-    if edition and available(ctx) then
-        action = {label=T("Font"),run=function() open(ctx) end}
+    if edition then
+        local sources = Menu.sources(ctx)
+        local font = sources and sources[Fonts.script(ctx,edition)]
+        if font then
+            action = actionFor(ctx,edition,font)
+            local hint = T("Choose {font} in the system font list.",{font=font.name})
+            if not font.present then hint = action.detail .. "\n\n" .. hint end
+            return N.text(T("Font"),edition:upper(),hint,action)
+        end
+        if available(ctx) then action = {label=T("Font"),run=function() open(ctx,edition) end} end
     end
     local title = edition and edition:upper() or "GetBible"
     local name = current(ctx)

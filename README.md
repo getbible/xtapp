@@ -133,7 +133,17 @@ For Korean, try [Nanum Gothic Regular](https://raw.githubusercontent.com/google/
 
 The selected translation's language code chooses the interface, including dialogs, prompts, reading controls and error messages. The language map is bundled for offline startup. Scripture, source names, license text and personal content keep their original wording.
 
-The 52 translated packs contain 147 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes use English. Translations are machine-assisted and need native-speaker review.
+The 52 translated packs contain 150 labels each, following [getbible/app](https://github.com/getbible/app/blob/b1ed703375643c84dcdf840401a75d9cbc55f078/docs/LOCALIZATION.md). Some historical codes share a modern language. The reference app's 16 untranslated codes use English. Translations are machine-assisted and need native-speaker review.
+
+### On-demand fonts
+
+Builds with a font catalogue offer **More translations** and show downloadable editions in translation search. The size appears before selection. Selecting one downloads its font from a pinned revision of this repository. After verification, tap **Font** and choose the displayed filename in XTApp. GetBible checks the new font and returns to the selected passage. Cancelling the picker keeps the previous edition. A matching copy on the card works offline.
+
+The reader stages each transfer in its own card folder. Allow space for both the temporary file and the installed font. The reader verifies the length and the SHA-256 digest of the ordered binary SHA-256 hashes of successive 64 KiB blocks. It checks each block again while copying to the shared **Fonts** folder. A different file with the same name stays intact.
+
+To add fonts, commit the redistributable TrueType files, their licences and `fonts/languages.json` under the repository’s top-level `fonts/` directory. The mapping uses paths relative to that directory as keys and arrays of GetBible language codes as values. Check glyph coverage against the Scripture and interface text before assigning a language. Keep the font commit accessible on GitHub.
+
+Run `node scripts/fonts.mjs HEAD` at that revision and commit the generated index and manifest together. To check the index later, pass the original font commit instead of `HEAD` and append `--check`. Only the index enters the app package. Builds without an index omit the download options and shared-folder permission.
 
 XTApp currently rejects right-to-left text even with a suitable font. The reader filters the v2 catalogue by its `direction` column before saving the list. It also checks older offline lists and saved references, which can lack direction information. A hidden sleep favourite falls back to the daily verse. Existing downloads, notes and bookmarks are preserved. A note from a hidden edition opens its passage in the current Bible. The two Coptic editions use English controls because their interface pack uses Arabic.
 
