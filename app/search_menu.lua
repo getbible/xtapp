@@ -176,7 +176,7 @@ local function results(ctx, session, starter, open)
         for i,row in ipairs(rows) do
             local function visit()
                 session:select(i)
-                open(tr,row.book,row.name,row.ch,row.v,nil,nil,page.localOnly)
+                open(tr,row.book,row.name,row.ch,row.v,{savedOnly=page.localOnly})
             end
             items[i] = {label=row.name .. " " .. row.ch .. ":" .. row.v,detail=row.text,run=visit}
         end

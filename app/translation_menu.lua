@@ -6,7 +6,7 @@ local N = require("navigation")
 local T = require("domain.i18n").t
 local Menu = {}
 
-function Menu.show(ctx, rows, selectEdition, filter)
+function Menu.show(ctx, rows, selectEdition, filter, retry)
     local items = {{label=T("Search translations"),detail=T("Language") .. "  •  KJV, AOV, …",run=function()
         N.ask(T("Search"), "", 64, function(q)
             if filter then N.back() end
@@ -41,6 +41,7 @@ function Menu.show(ctx, rows, selectEdition, filter)
         return N.text(T("Translations"),T("No results"),
             T("Only translations supported by your fonts are shown."),FontMenu.entry(ctx))
     end
+    if retry then items[#items+1] = retry end
     items[#items+1] = FontMenu.entry(ctx,true)
     N.menu(T("Translations"),count .. "  •  " .. ctx.state.translation:upper(),items)
 end

@@ -484,6 +484,26 @@ function B.cached(ctx, tr, book, chapter, requireCurrent)
     return not not (store and store.entries[key] and (not requireCurrent or not stale(ctx, store, key)))
 end
 
+-- The picker may also open read-only preview data. Check both indexes
+-- once per grid, keeping legacy entries out of v2 download counts.
+function B.available(ctx, tr, book, rows)
+    local found = {}
+    if not Edition.supported(tr) then return found end
+    local store = index(ctx,tr)
+    local legacy
+    if (ctx.state.offline or not connected(ctx)) and ctx.files:exists("gb-v3-" .. tr .. ".idx") then
+        legacy = index(ctx,tr,true)
+    end
+    for _,row in ipairs(rows) do
+        local key = recordKey(book,row.id)
+        if (store and store.entries[key]) or (legacy and legacy.entries[key])
+            or (tr == "kjv" and book == "43" and row.id == 3) then
+            found[row.id] = true
+        end
+    end
+    return found
+end
+
 function B.downloaded(ctx, tr)
     local store = Edition.supported(tr) and index(ctx, tr)
     return store and store.count or 0

@@ -97,7 +97,7 @@ local function wait(active, start, success)
         stopAnimation(active)
         current = active.parent
         ctx:invalidate()
-        if result == nil then return N.error(err) end
+        if result == nil then return (active.failure or N.error)(err) end
         success(result, cached, extra)
         if err then N.error(err) end
     end
@@ -127,10 +127,11 @@ end
 -- A card hit can complete in start(). Only paint and schedule a page turn
 -- once we know the reader is still waiting. A busy timer queue leaves a
 -- static, fully usable screen with the same Back behavior.
-function N.reading(title, start, success, cancel, titleTr)
+function N.reading(title, start, success, cancel, titleTr, failure)
     N.cancelReading()
     N.stopBackground()
     local active = {kind="loading", title=title, titleTr=titleTr, text=T("Loading") .. "…", parent=current, frame=0}
+    active.failure = failure
     active.cancel = function()
         stopAnimation(active)
         if cancel then cancel() end
