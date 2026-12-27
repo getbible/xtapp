@@ -1,4 +1,5 @@
 local Bible = require("domain.bible")
+local Reading = require("book_reader")
 local Edition = require("domain.edition")
 local Fonts = require("domain.fonts")
 local FontMenu = require("font_menu")
@@ -71,23 +72,22 @@ local function display(tr, book, name, ch, verses, v, last, daily)
     if v and not target then N.text(T("Verse {verse}",{verse=v}), reader.title, T("No results")) end
 end
 
-open = function(tr, book, name, ch, v, last, loaded, savedOnly)
+open = function(tr, book, name, ch, v, options)
     if not Edition.readable(ctx,tr) then return FontMenu.help(ctx,tr) end
+    options = options or {}
     local function show(verses)
         local changed = reader.tr ~= tr
         -- A bookmark can be selected before its translated caption arrives.
         local actual = verses[1] and verses[1].bookName or name
-        display(tr, book, actual, ch, verses, v, last)
-        if loaded then loaded() elseif changed then cacheSelectedNotice(tr) end
+        display(tr, book, actual, ch, verses, v, options.last)
+        if options.loaded then options.loaded() elseif changed then cacheSelectedNotice(tr) end
     end
     if tr == "kjv" and book == "43" and ch == 3 and not Bible.cached(ctx, tr, book, ch) then
         return show(starter())
     end
-    -- A sleeping radio is not the Offline preference. The host joins a
-    -- saved Wi-Fi network on request, after the card lookup has missed.
-    N.reading(name .. " " .. ch, function(cb)
-        Bible.verses(ctx, tr, book, ch, savedOnly or state.offline, cb)
-    end, show, Bible.cancel, tr)
+    Reading.load(ctx,name .. " " .. ch,tr,function(done,progress)
+        Reading.verses(ctx,tr,{id=book,name=name},ch,options,done,progress)
+    end,show,options.savedOnly)
 end
 
 -- Bookmark rows already show the passage. Open its chapter directly in
@@ -142,53 +142,29 @@ local function previewReference(link)
 end
 
 local function books(tr, success, paging)
-    N.reading(tr:upper() .. " • " .. T("Books"), function(cb)
-        Bible.books(ctx, tr, state.offline or (not paging and not connected(ctx)), function(rows,err,cached)
-            if rows or paging or err ~= "Unavailable offline" then return cb(rows,err,cached) end
-            local saved = {}
-            for _, r in ipairs(Jobs.saved(ctx,tr)) do
-                if not saved[1] or saved[#saved].id ~= r.book then
-                    saved[#saved+1] = {id=r.book, name=r.name}
-                end
-            end
-            if #saved == 0 then return cb(nil,err) end
-            cb(saved,nil,true)
-        end)
-    end, success, Bible.cancel)
+    Reading.index(ctx,tr,nil,success,paging and "paging")
 end
 
 local function chapters(tr, book, success, paging)
-    N.reading(book.name, function(cb)
-        Bible.chapters(ctx, tr, book.id, state.offline or (not paging and not connected(ctx)), function(rows,err,cached)
-            if rows or paging or err ~= "Unavailable offline" then return cb(rows,err,cached) end
-            local saved = {}
-            for _, r in ipairs(Jobs.saved(ctx,tr)) do
-                if r.book == book.id then saved[#saved+1] = {id=r.ch} end
-            end
-            if #saved == 0 then return cb(nil,err) end
-            cb(saved,nil,true)
-        end)
-    end, function(rows)
-        if #rows == 0 then return N.error("This book has no chapters.") end
-        success(rows)
-    end, Bible.cancel, tr)
+    Reading.index(ctx,tr,book,success,paging and "paging")
 end
 
-local function chooseChapter(tr, book, rows)
+local function chooseChapter(tr, book, rows, retry)
     local items = {}
+    local available = Bible.available(ctx,tr,book.id,rows)
     for _, row in ipairs(rows) do
-        local cached = Bible.cached(ctx, tr, book.id, row.id)
-            or (tr == "kjv" and book.id == "43" and row.id == 3)
+        local cached = available[row.id]
         items[#items+1] = {label=tostring(row.id), saved=cached,
-            run=function() open(tr, book.id, book.name, row.id) end}
+            run=function() open(tr,book.id,book.name,row.id,nil,{whole=not cached and not rows.individual}) end}
     end
-    N.grid(book.name, tr:upper() .. "  •  " .. T("Chapters"), items,
-        book.id == reader.book and find(rows,reader.ch) or 1, true).titleTr = tr
+    local page = N.grid(book.name, tr:upper() .. "  •  " .. T("Chapters"), items,
+        book.id == reader.book and find(rows,reader.ch) or 1, true)
+    page.titleTr, page.action = tr, retry
 end
 
-local function chooseBook(tr, rows)
+local function chooseBook(tr, rows, retry)
     local function selectBook(book)
-        chapters(tr, book, function(list) chooseChapter(tr,book,list) end)
+        Reading.index(ctx,tr,book,function(list,_,again) chooseChapter(tr,book,list,again) end,"select")
     end
     local function grid(title, books)
         if #books == 0 then return N.error("No results") end
@@ -224,11 +200,12 @@ local function chooseBook(tr, rows)
             grid(T("Books"),results)
         end)
     end}
+    if retry then items[#items+1] = retry end
     N.menu(T("Books and chapters"), tr:upper(), items)
 end
 
 navigate = function()
-    books(reader.tr, function(rows) chooseBook(reader.tr, rows) end)
+    books(reader.tr, function(rows,_,retry) chooseBook(reader.tr,rows,retry) end)
 end
 
 adjacent = function(direction)
@@ -239,13 +216,13 @@ adjacent = function(direction)
     -- an exact neighbor here. A sparse list could skip an unsaved chapter.
     if nextId > 0 and (Bible.cached(ctx,tr,current.id,nextId)
         or (tr == "kjv" and current.id == "43" and nextId == 3)) then
-        return open(tr,current.id,current.name,nextId,nil,backwards)
+        return open(tr,current.id,current.name,nextId,nil,{last=backwards})
     end
     chapters(tr, current, function(list)
         local ci = find(list, reader.ch)
         if not ci then return chooseChapter(tr, current, list) end
         local chapter = list[ci + direction]
-        if chapter then return open(tr, current.id, current.name, chapter.id, nil, backwards) end
+        if chapter then return open(tr,current.id,current.name,chapter.id,nil,{last=backwards}) end
         books(tr, function(rows)
             local bi = find(rows, current.id)
             if not bi then return chooseBook(tr, rows) end
@@ -253,7 +230,7 @@ adjacent = function(direction)
             if not book then return N.text("getBible", tr:upper(),
                 (backwards and "◀  " or "▶  ") .. reader.title) end
             chapters(tr, book, function(other)
-                open(tr, book.id, book.name, other[backwards and #other or 1].id, nil, backwards)
+                open(tr,book.id,book.name,other[backwards and #other or 1].id,nil,{last=backwards})
             end, true)
         end, true)
     end, true)
@@ -267,11 +244,11 @@ local function switch(tr, position)
         return cacheSelectedNotice(tr)
     end
     local p = position or ref()
-    books(tr, function(rows)
+    books(tr, function(rows,_,retry)
         local b = rows[find(rows,p.book)]
-        if not b then return chooseBook(tr, rows) end
-        chapters(tr, b, function(list)
-            if not find(list,p.ch) then return chooseChapter(tr,b,list) end
+        if not b then return chooseBook(tr,rows,retry) end
+        chapters(tr, b, function(list,_,again)
+            if not find(list,p.ch) then return chooseChapter(tr,b,list,again) end
             open(tr, b.id, b.name, p.ch, p.v)
         end)
     end)
@@ -335,7 +312,7 @@ local function selectEdition(t, desc)
     N.menu(t.name, desc, {
         {label=T("Open"),detail=label(ref()),run=function() switch(t.id) end},
         {label=T("Books"),run=function()
-            books(t.id,function(list) chooseBook(t.id,list) end)
+            books(t.id,function(list,_,retry) chooseBook(t.id,list,retry) end)
         end},
         {label=T("Translation details"), detail=T("License") .. "  •  " .. T("Source"),
             run=function() details(t) end}
@@ -343,20 +320,19 @@ local function selectEdition(t, desc)
 end
 
 local function catalogue(refresh)
-    N.wait(T("Translations"),function(cb)
-        local offline = state.offline or (not refresh and not connected(ctx))
-        Bible.translations(ctx,offline,function(rows,err,cached)
-            if not rows and offline then
+    Reading.load(ctx,T("Translations"),nil,function(cb,_,action)
+        Bible.translations(ctx,state.offline,function(rows,err,cached)
+            if not rows and not refresh and Reading.canUseSaved(err) then
                 rows = {{id="kjv", name="King James Version", language="English"}}
                 if reader.tr ~= "kjv" then rows[2] = {id=reader.tr, name=reader.tr:upper(), language=""} end
-                return cb(rows,nil,true)
+                return cb(rows,nil,true,action())
             end
             cb(rows,err,cached)
         end,refresh)
-    end,function(rows)
+    end,function(rows,_,retry)
         I.register(ctx,rows)
-        require("translation_menu").show(ctx,rows,selectEdition)
-    end,Bible.cancel)
+        require("translation_menu").show(ctx,rows,selectEdition,nil,retry)
+    end)
 end
 
 local function update(p, marked, note)
@@ -712,11 +688,11 @@ function on_load(context)
         -- A removed font must not turn startup into a font setup screen.
         -- Keep the original reference until the reader navigates in KJV.
         if not Edition.readable(ctx,selected) then return dailyReading(true,last) end
-        open(last.tr,last.book,last.name,last.ch,last.v,nil,function()
+        open(last.tr,last.book,last.name,last.ch,last.v,{loaded=function()
             reader.resumeOffset = last.offset
             Dashboard.publish(ctx,reader)
             refreshSleepScreen()
-        end)
+        end})
     else
         -- John 3 is a temporary starting point, not a reading choice.
         -- Retry on the next launch if the request fails or is cancelled.

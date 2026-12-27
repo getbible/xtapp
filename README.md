@@ -116,7 +116,11 @@ Choose **Share** on a verse, then the verse itself, a range endpoint or individu
 
 Use **Downloads → Download translation** to save the selected Bible for offline reading. **Download book** saves just the current book. The card stores book and chapter lists, chapter text and the selected edition’s notice. Without Wi-Fi you can reopen the app, browse, search saved chapters and read without changing any settings. If only individual chapters were saved, the reader can build the missing navigation lists from those chapters.
 
-Turning a page reads the card first. If a chapter or a navigation list needed for the turn is missing, the reader asks XTApp to connect to a saved Wi-Fi network and fetch it. The open Bible turns its pages while you wait. Press Back to cancel and keep your place. If the connection fails, you can return to the same page and try again. Opening a reference or an unsaved commentary entry works the same way. Saved pages and routine update checks do not wake a sleeping radio.
+**Books and chapters** checks the card first. If the book list is missing, getBible asks XTApp to join a saved Wi-Fi network and retrieve it. Selecting an unsaved book downloads the whole book and opens its chapter grid. You can then read any of its chapters offline. For a partially saved book with a chapter list, saved chapters open immediately. Selecting a missing chapter fills in the book. If the service cannot deliver a whole book in one response, the reader falls back to the chapter list and saves chapters as you open them.
+
+While connecting, the loading screen shows **Wi-Fi**. Press Back to cancel and keep your place. If the connection fails, press OK on **Try again** or tap it to repeat the same request. When only saved entries are available, you can still select them or retry from the list. The reader needs a Wi-Fi network saved in the device settings. With **Offline** enabled, it makes no automatic requests. Choose **Online** to enable network access and retry.
+
+Page turns and links fetch only the lists and chapters they need. Saved pages and routine update checks do not wake a sleeping radio. To browse just what is on the card, open **Downloads → Saved chapters**.
 
 Keep the app in the foreground while the transfer runs. Back stops it. Run the same command again to resume. **Saved chapters** lists the local material. **Offline** blocks network requests and **Online** permits them again. Removing a translation's downloaded text preserves personal entries.
 

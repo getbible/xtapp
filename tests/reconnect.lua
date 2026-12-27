@@ -128,10 +128,12 @@ for _,language in ipairs({"en","af"}) do
     assert(on_input(ctx,{type="key",key="right",phase="down"}))
     assert(ctx.requests==1 and ctx.urls[1]==nextUrl and ctx.net.busy and not radio)
     on_draw(ctx,g)
-    local message = I.t("Unavailable offline")
-    assert(language=="en" or message~="Unavailable offline")
-    assert(not table.concat(g.texts,"\n"):find(message,1,true))
-    assert(not draw(message):find("no_network",1,true))
+    local message = I.t("Download failed")
+    assert(language=="en" or message~="Download failed")
+    local pending = table.concat(g.texts,"\n")
+    assert(pending:find("Wi-Fi",1,true) and not pending:find(message,1,true))
+    local failure = draw(message)
+    assert(failure:find(I.t("Try again"),1,true) and not failure:find("no_network",1,true))
     key("back","John 20 line 1")
 end
 
